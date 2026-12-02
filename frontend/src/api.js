@@ -148,6 +148,10 @@ export const API = {
     body: JSON.stringify(leave)
   }),
   getPayroll: () => apiRequest('/payroll/'),
+  updatePayroll: (id, data) => apiRequest(`/payroll/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(data)
+  }),
   getAnnouncements: () => apiRequest('/announcements/'),
   createAnnouncement: (ann) => apiRequest('/announcements/', {
     method: 'POST',

@@ -11,6 +11,22 @@ class LeaveRequestViewSet(viewsets.ModelViewSet):
     serializer_class = LeaveRequestSerializer
     permission_classes = [permissions.IsAuthenticated]
 
+    def get_queryset(self):
+        qs = super().get_queryset()
+        user = self.request.user
+        if not user or not user.is_authenticated:
+            return qs.none()
+        if (
+            getattr(user, 'role', None) == 'hr'
+            or getattr(user, 'is_hr_admin', False)
+            or getattr(user, 'is_superuser', False)
+        ):
+            return qs
+        filters = models.Q(employee__user=user)
+        if getattr(user, 'employee_id', None):
+            filters |= models.Q(employee_id=user.employee_id)
+        return qs.filter(filters)
+
     def perform_create(self, serializer):
         instance = serializer.save()
         # Notify HR admins about new leave request

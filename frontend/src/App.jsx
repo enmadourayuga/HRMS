@@ -56,6 +56,7 @@ export default function App() {
   const [selectedEmployeeForEdit, setSelectedEmployeeForEdit] = useState(null);
   const [modalAnnouncementOpen, setModalAnnouncementOpen] = useState(false);
   const [selectedPayslip, setSelectedPayslip] = useState(null);
+  const [payslipModalEditing, setPayslipModalEditing] = useState(false);
 
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
@@ -220,6 +221,68 @@ export default function App() {
       refreshData();
     } catch (err) {
       addToast(`Failed to update leave to ${newStatus}.`, 'error');
+    }
+  };
+
+  // Payslip approval / rejection / editing
+  const handleApprovePayslip = async (ps) => {
+    try {
+      const updated = await API.updatePayroll(ps.id, {
+        status: 'Approved',
+        reviewed_by: user.email,
+        approved_at: new Date().toISOString()
+      });
+      addToast(`Payslip for ${ps.employee_name} (${ps.month} ${ps.year}) approved!`, 'success');
+      if (selectedPayslip?.id === ps.id) {
+        setSelectedPayslip(updated);
+        setPayslipModalEditing(false);
+      }
+      refreshData();
+    } catch (err) {
+      addToast(err.message || 'Failed to approve payslip.', 'error');
+    }
+  };
+
+  const handleRejectPayslip = async (ps) => {
+    try {
+      const updated = await API.updatePayroll(ps.id, {
+        status: 'Rejected',
+        reviewed_by: user.email
+      });
+      addToast(`Payslip rejected. Edit deductions below to resolve issues.`, 'warning');
+      setSelectedPayslip(updated);
+      setPayslipModalEditing(true);
+      refreshData();
+    } catch (err) {
+      addToast(err.message || 'Failed to reject payslip.', 'error');
+    }
+  };
+
+  const handleEditPayslip = (ps) => {
+    setSelectedPayslip(ps);
+    setPayslipModalEditing(true);
+  };
+
+  const handleSavePayslip = async (psId, payload, andApprove = false) => {
+    try {
+      const finalPayload = andApprove
+        ? {
+            ...payload,
+            status: 'Approved',
+            reviewed_by: user.email,
+            approved_at: new Date().toISOString()
+          }
+        : payload;
+      const updated = await API.updatePayroll(psId, finalPayload);
+      addToast(
+        andApprove ? 'Payslip updated and approved!' : 'Payslip changes saved!',
+        'success'
+      );
+      setSelectedPayslip(updated);
+      setPayslipModalEditing(false);
+      refreshData();
+    } catch (err) {
+      addToast(err.message || 'Failed to save payslip changes.', 'error');
     }
   };
 
@@ -553,6 +616,10 @@ export default function App() {
               departments={departments}
               onOpenEmployeeModal={() => setModalEmployeeOpen(true)}
               onEditEmployee={(emp) => {
+                if (!isHR) {
+                  addToast?.('Only HR administrators can edit employee information.', 'error');
+                  return;
+                }
                 setSelectedEmployeeForEdit(emp);
                 setModalEditEmployeeOpen(true);
               }}
@@ -588,7 +655,13 @@ export default function App() {
               isHR={isHR}
               payroll={payroll}
               employeeProfile={employeeProfile}
-              onSelectPayslip={setSelectedPayslip}
+              onSelectPayslip={(ps) => {
+                setSelectedPayslip(ps);
+                setPayslipModalEditing(false);
+              }}
+              onApprovePayslip={handleApprovePayslip}
+              onRejectPayslip={handleRejectPayslip}
+              onEditPayslip={handleEditPayslip}
             />
           )}
 
@@ -622,7 +695,7 @@ export default function App() {
         isHRAdmin={Boolean(user?.is_hr_admin)}
       />
 
-      {modalEditEmployeeOpen && selectedEmployeeForEdit && (
+      {isHR && modalEditEmployeeOpen && selectedEmployeeForEdit && (
         <EditEmployeeModal
           key={selectedEmployeeForEdit.id}
           isOpen={modalEditEmployeeOpen}
@@ -645,7 +718,15 @@ export default function App() {
 
       <PayslipModal
         selectedPayslip={selectedPayslip}
-        onClose={() => setSelectedPayslip(null)}
+        isHR={isHR}
+        initialEditMode={payslipModalEditing}
+        onApprove={handleApprovePayslip}
+        onReject={handleRejectPayslip}
+        onSave={handleSavePayslip}
+        onClose={() => {
+          setSelectedPayslip(null);
+          setPayslipModalEditing(false);
+        }}
       />
     </div>
   );

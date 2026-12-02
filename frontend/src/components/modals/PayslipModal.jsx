@@ -1,15 +1,88 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { downloadPayslip } from '../../utils/payslipDownload';
 
 export default function PayslipModal({
   selectedPayslip,
+  isHR = false,
+  initialEditMode = false,
+  onApprove,
+  onReject,
+  onSave,
   onClose
 }) {
+  const [isEditing, setIsEditing] = useState(initialEditMode);
+  const [saving, setSaving] = useState(false);
+  const [baseSalary, setBaseSalary] = useState(0);
+  const [attendanceDeduction, setAttendanceDeduction] = useState(0);
+  const [incomeTax, setIncomeTax] = useState(0);
+  const [providentFund, setProvidentFund] = useState(0);
+  const [healthInsurance, setHealthInsurance] = useState(0);
+
+  useEffect(() => {
+    if (!selectedPayslip) return;
+    setIsEditing(Boolean(initialEditMode && isHR));
+    const ded = selectedPayslip.deductions || {};
+    const lop = ded.attendanceDeduction !== undefined
+      ? Number(ded.attendanceDeduction)
+      : ded.lossOfPay !== undefined
+      ? Number(ded.lossOfPay)
+      : Number(selectedPayslip.total_deductions || 0);
+
+    setBaseSalary(Number(selectedPayslip.base_salary || 0));
+    setAttendanceDeduction(lop);
+    setIncomeTax(Number(ded.incomeTax || 0));
+    setProvidentFund(Number(ded.providentFund || 0));
+    setHealthInsurance(Number(ded.healthInsurance || 0));
+  }, [selectedPayslip, initialEditMode, isHR]);
+
   if (!selectedPayslip) return null;
+
+  const allowances = selectedPayslip.allowances || {};
+  const allowanceSum =
+    Number(allowances.hra || 0) +
+    Number(allowances.specialAllowance || 0) +
+    Number(allowances.conveyance || 0);
+
+  const computedGross = Math.max(0, Number(baseSalary || 0) + allowanceSum);
+  const computedTotalDeductions = Math.max(
+    0,
+    Number(attendanceDeduction || 0) +
+      Number(incomeTax || 0) +
+      Number(providentFund || 0) +
+      Number(healthInsurance || 0)
+  );
+  const computedNet = Math.max(0, computedGross - computedTotalDeductions);
+
+  const attSummary = selectedPayslip.attendance_summary || {};
+  const hasAttSummary = Object.keys(attSummary).length > 0;
+
+  const handleSave = async (andApprove) => {
+    if (!onSave) return;
+    setSaving(true);
+    try {
+      const payload = {
+        base_salary: Number(baseSalary || 0),
+        gross_pay: computedGross,
+        deductions: {
+          ...(selectedPayslip.deductions || {}),
+          incomeTax: Number(incomeTax || 0),
+          providentFund: Number(providentFund || 0),
+          healthInsurance: Number(healthInsurance || 0),
+          attendanceDeduction: Number(attendanceDeduction || 0),
+          lossOfPay: Number(attendanceDeduction || 0)
+        },
+        total_deductions: computedTotalDeductions,
+        net_pay: computedNet
+      };
+      await onSave(selectedPayslip.id, payload, andApprove);
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-xl w-full p-8 shadow-2xl modal-enter" id="printable-payslip">
+      <div className="bg-white rounded-3xl max-w-xl w-full p-8 shadow-2xl modal-enter max-h-[90vh] overflow-y-auto" id="printable-payslip">
         <div className="flex items-center justify-between pb-4 border-b border-slate-200">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">
@@ -17,12 +90,27 @@ export default function PayslipModal({
             </div>
             <div>
               <h3 className="font-extrabold text-slate-900 text-base leading-tight">NexusHR Technologies</h3>
-              <p className="text-[10px] text-slate-400">Monthly Salary Statement</p>
+              <p className="text-[10px] text-slate-400">
+                {isEditing ? 'Edit Payslip & Deductions' : 'Monthly Salary Statement'}
+              </p>
             </div>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 print:hidden">
-            <i className="fa-solid fa-xmark text-lg"></i>
-          </button>
+          <div className="flex items-center gap-3">
+            <span
+              className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] ${
+                selectedPayslip.status === 'Approved' || selectedPayslip.status === 'Paid'
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : selectedPayslip.status === 'Rejected'
+                  ? 'bg-rose-100 text-rose-700'
+                  : 'bg-amber-100 text-amber-700'
+              }`}
+            >
+              {selectedPayslip.status}
+            </span>
+            <button onClick={onClose} className="text-slate-400 hover:text-slate-600 print:hidden">
+              <i className="fa-solid fa-xmark text-lg"></i>
+            </button>
+          </div>
         </div>
 
         <div className="py-6 space-y-4 text-xs">
@@ -41,49 +129,227 @@ export default function PayslipModal({
             </div>
           </div>
 
-          <div className="border border-slate-200 rounded-xl overflow-hidden">
-            <div className="bg-slate-100/70 px-4 py-2 font-bold text-slate-700 flex justify-between">
-              <span>Description</span>
-              <span>Amount</span>
-            </div>
-            <div className="p-4 space-y-2">
-              <div className="flex justify-between">
-                <span className="text-slate-600">Base Salary</span>
-                <span className="font-mono font-semibold">
-                  ₹{Number(selectedPayslip.base_salary).toLocaleString('en-IN')}
-                </span>
+          {hasAttSummary && (
+            <div className="bg-indigo-50/60 border border-indigo-100 rounded-xl p-3.5 space-y-1.5">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
+                Attendance & LOP Breakdown
               </div>
-              <div className="flex justify-between text-rose-600">
-                <span>Total Deductions & Tax / PF</span>
-                <span className="font-mono font-semibold">
-                  -₹{Number(selectedPayslip.total_deductions).toLocaleString('en-IN')}
-                </span>
+              <div className="grid grid-cols-3 gap-2 text-[11px] text-slate-700">
+                <div>
+                  <span className="text-slate-400">Working Days:</span>{' '}
+                  <span className="font-semibold">{attSummary.salaryDivisor ?? attSummary.totalWorkingDays ?? 30}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400">Present:</span>{' '}
+                  <span className="font-semibold">{attSummary.presentDays ?? '-'}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400">Absent / LOP:</span>{' '}
+                  <span className="font-semibold text-rose-600">{attSummary.lopDays ?? attSummary.absentDays ?? 0}d</span>
+                </div>
+                <div>
+                  <span className="text-slate-400">Late Days:</span>{' '}
+                  <span className="font-semibold">{attSummary.lateDays ?? 0}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400">Per-Day Rate:</span>{' '}
+                  <span className="font-mono font-semibold">₹{Number(attSummary.perDayRate || 0).toLocaleString('en-IN')}</span>
+                </div>
+                <div>
+                  <span className="text-slate-400">Payable Days:</span>{' '}
+                  <span className="font-semibold">{attSummary.payableDays ?? '-'}</span>
+                </div>
               </div>
             </div>
-            <div className="bg-emerald-50 px-4 py-3 border-t border-emerald-100 flex justify-between text-emerald-800 font-bold text-sm">
-              <span>Net Take-Home Pay</span>
-              <span className="font-mono">₹{Number(selectedPayslip.net_pay).toLocaleString('en-IN')}</span>
+          )}
+
+          {isEditing ? (
+            <div className="border border-amber-200 bg-amber-50/30 rounded-xl p-4 space-y-3">
+              <div className="font-bold text-slate-800 text-xs flex items-center gap-1.5">
+                <i className="fa-solid fa-pen-to-square text-amber-600"></i>
+                Edit Compensation & Deductions
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Base Salary (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={baseSalary}
+                    onChange={(e) => setBaseSalary(Math.max(0, Number(e.target.value)))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                    Attendance / LOP Deduction (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={attendanceDeduction}
+                    onChange={(e) => setAttendanceDeduction(Math.max(0, Number(e.target.value)))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Income Tax / TDS (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={incomeTax}
+                    onChange={(e) => setIncomeTax(Math.max(0, Number(e.target.value)))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Provident Fund (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={providentFund}
+                    onChange={(e) => setProvidentFund(Math.max(0, Number(e.target.value)))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Health Insurance (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={healthInsurance}
+                    onChange={(e) => setHealthInsurance(Math.max(0, Number(e.target.value)))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+              </div>
+
+              <div className="pt-3 border-t border-amber-200/70 space-y-1.5">
+                <div className="flex justify-between text-slate-600">
+                  <span>Updated Total Deductions</span>
+                  <span className="font-mono font-semibold text-rose-600">
+                    -₹{computedTotalDeductions.toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="flex justify-between text-emerald-800 font-bold text-sm">
+                  <span>Updated Net Take-Home Pay</span>
+                  <span className="font-mono">₹{computedNet.toLocaleString('en-IN')}</span>
+                </div>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="border border-slate-200 rounded-xl overflow-hidden">
+              <div className="bg-slate-100/70 px-4 py-2 font-bold text-slate-700 flex justify-between">
+                <span>Description</span>
+                <span>Amount</span>
+              </div>
+              <div className="p-4 space-y-2">
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Base Salary</span>
+                  <span className="font-mono font-semibold">
+                    ₹{Number(selectedPayslip.base_salary).toLocaleString('en-IN')}
+                  </span>
+                </div>
+                <div className="flex justify-between text-rose-600">
+                  <span>Total Deductions & Tax / PF</span>
+                  <span className="font-mono font-semibold">
+                    -₹{Number(selectedPayslip.total_deductions).toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+              <div className="bg-emerald-50 px-4 py-3 border-t border-emerald-100 flex justify-between text-emerald-800 font-bold text-sm">
+                <span>Net Take-Home Pay</span>
+                <span className="font-mono">₹{Number(selectedPayslip.net_pay).toLocaleString('en-IN')}</span>
+              </div>
+            </div>
+          )}
         </div>
 
-        <div className="pt-4 border-t border-slate-200 flex items-center justify-between text-xs print:hidden">
+        <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs print:hidden">
           <span className="text-slate-400">Statement ID: {selectedPayslip.id}</span>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => downloadPayslip(selectedPayslip)}
-              className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors flex items-center gap-2"
-            >
-              <i className="fa-solid fa-download text-indigo-600"></i> Download
-            </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl shadow-md flex items-center gap-2"
-            >
-              <i className="fa-solid fa-print"></i> Print Payslip
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {isEditing ? (
+              <>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setIsEditing(false)}
+                  className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSave(false)}
+                  className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-white font-bold rounded-xl shadow-sm transition-colors flex items-center gap-1.5"
+                >
+                  <i className="fa-solid fa-floppy-disk"></i> Save Changes
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => handleSave(true)}
+                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-md transition-colors flex items-center gap-1.5"
+                >
+                  <i className="fa-solid fa-check"></i> Save & Approve
+                </button>
+              </>
+            ) : (
+              <>
+                {isHR && selectedPayslip.status === 'Pending Approval' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => onReject?.(selectedPayslip)}
+                      className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold rounded-xl transition-colors flex items-center gap-1.5"
+                    >
+                      <i className="fa-solid fa-xmark"></i> Reject & Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onApprove?.(selectedPayslip)}
+                      className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-sm transition-colors flex items-center gap-1.5"
+                    >
+                      <i className="fa-solid fa-check"></i> Approve
+                    </button>
+                  </>
+                )}
+                {isHR && selectedPayslip.status === 'Rejected' && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditing(true)}
+                      className="px-3.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-700 font-bold rounded-xl transition-colors flex items-center gap-1.5"
+                    >
+                      <i className="fa-solid fa-pen-to-square"></i> Edit Payslip
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onApprove?.(selectedPayslip)}
+                      className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl shadow-sm transition-colors flex items-center gap-1.5"
+                    >
+                      <i className="fa-solid fa-check"></i> Approve
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={() => downloadPayslip(selectedPayslip)}
+                  className="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl transition-colors flex items-center gap-2"
+                >
+                  <i className="fa-solid fa-download text-indigo-600"></i> Download
+                </button>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-xl shadow-md flex items-center gap-2"
+                >
+                  <i className="fa-solid fa-print"></i> Print Payslip
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>

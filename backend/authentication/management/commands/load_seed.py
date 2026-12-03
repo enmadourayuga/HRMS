@@ -1,5 +1,6 @@
 import os
 import json
+from decimal import Decimal
 from pathlib import Path
 from django.core.management.base import BaseCommand
 from django.conf import settings
@@ -8,6 +9,7 @@ from employees.models import Employee
 from attendance.models import AttendanceRecord
 from leaves.models import LeaveRequest
 from payroll.models import PayrollEntry
+from payroll.serializers import calculate_deductions_total
 from announcements.models import Announcement
 
 class Command(BaseCommand):
@@ -51,9 +53,18 @@ class Command(BaseCommand):
 
         # 2. Employees
         emp_count = 0
+        emp_map = {}
         for e in data.get('employees', []):
             user = user_map.get(e['id'])
-            Employee.objects.update_or_create(
+            salary_val = Decimal(str(e.get('salary', 0) or 0))
+            pf_val = e.get('pf')
+            if pf_val is None or Decimal(str(pf_val or 0)) == 0:
+                pf_val = (
+                    (salary_val / Decimal('12') * Decimal('0.12')).quantize(Decimal('0.01'))
+                    if salary_val > 0
+                    else Decimal('0.00')
+                )
+            emp, _ = Employee.objects.update_or_create(
                 id=e['id'],
                 defaults={
                     'user': user,
@@ -64,7 +75,9 @@ class Command(BaseCommand):
                     'role': e.get('role', 'employee'),
                     'is_hr_admin': e.get('isHrAdmin', False),
                     'join_date': e.get('joinDate'),
-                    'salary': e.get('salary', 0),
+                    'salary': salary_val,
+                    'pf': pf_val,
+                    'esi': e.get('esi', 0) or 0,
                     'phone': e.get('phone', ''),
                     'location': e.get('location', ''),
                     'avatar': e.get('avatar'),
@@ -80,6 +93,7 @@ class Command(BaseCommand):
                     }),
                 }
             )
+            emp_map[emp.id] = emp
             emp_count += 1
         self.stdout.write(self.style.SUCCESS(f'Processed {emp_count} employees.'))
 
@@ -128,19 +142,36 @@ class Command(BaseCommand):
         # 5. Payslips (uses FK to Employee)
         payslip_count = 0
         for p in data.get('payslips', []):
+            emp_id = p.get('employeeId', '')
+            emp = emp_map.get(emp_id)
+            base_salary = Decimal(str(p.get('baseSalary', 0) or 0))
+            gross_pay = Decimal(str(p.get('grossPay', 0) or base_salary))
+            deductions = dict(p.get('deductions') or {})
+
+            pf_val = float(emp.pf or 0) if emp else 0.0
+            if pf_val == 0 and base_salary > 0:
+                pf_val = float((base_salary * Decimal('0.12')).quantize(Decimal('0.01')))
+            if float(deductions.get('providentFund') or 0) == 0 and pf_val > 0:
+                deductions['providentFund'] = pf_val
+            if 'esi' not in deductions:
+                deductions['esi'] = float(emp.esi or 0) if emp else 0.0
+
+            total_ded = calculate_deductions_total(deductions)
+            net_pay = max(Decimal('0.00'), (gross_pay - total_ded).quantize(Decimal('0.01')))
+
             PayrollEntry.objects.update_or_create(
                 id=p['id'],
                 defaults={
-                    'employee_id': p.get('employeeId', ''),
+                    'employee_id': emp_id,
                     'month': p.get('month', ''),
                     'year': p.get('year', 2026),
                     'pay_date': p.get('payDate'),
-                    'base_salary': p.get('baseSalary', 0),
+                    'base_salary': base_salary,
                     'allowances': p.get('allowances', {}),
-                    'deductions': p.get('deductions', {}),
-                    'gross_pay': p.get('grossPay', 0),
-                    'total_deductions': p.get('totalDeductions', 0),
-                    'net_pay': p.get('netPay', 0),
+                    'deductions': deductions,
+                    'gross_pay': gross_pay,
+                    'total_deductions': total_ded,
+                    'net_pay': net_pay,
                     'status': p.get('status', 'Pending Approval'),
                     'reviewed_by': p.get('reviewedBy'),
                     'approved_at': p.get('approvedAt'),

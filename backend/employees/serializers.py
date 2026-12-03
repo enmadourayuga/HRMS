@@ -1,10 +1,24 @@
 import re
+from datetime import date, timedelta
+from decimal import Decimal, InvalidOperation
+from django.core.validators import URLValidator
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.utils import timezone
 from rest_framework import serializers
 from .models import Employee
 from authentication.models import User
+from authentication.serializers import validate_password_strength
+
+VALID_ROLES = ('employee', 'hr')
+VALID_STATUSES = ('Active', 'On Leave', 'Inactive')
+VALID_EMPLOYMENT_TYPES = ('Full-Time', 'Part-Time', 'Contract', 'Intern')
+NAME_PATTERN = re.compile(r"^[A-Za-z\s.'-]+$")
+PHONE_CHARS_PATTERN = re.compile(r"^\+?[\d\s\-\(\)]+$")
+_url_validator = URLValidator(schemes=['http', 'https'])
+
 
 class EmployeeSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True, required=False, min_length=6, allow_blank=False)
+    password = serializers.CharField(write_only=True, required=False, allow_blank=False)
 
     class Meta:
         model = Employee
@@ -21,13 +35,21 @@ class EmployeeSerializer(serializers.ModelSerializer):
             'salary': {'required': True},
         }
 
+    def validate_password(self, value):
+        return validate_password_strength(value)
+
     def validate_name(self, value):
-        if not value or not str(value).strip():
+        val = str(value or '').strip()
+        if not val:
             raise serializers.ValidationError("Full name is required and cannot be blank.")
-        return str(value).strip()
+        if len(val) < 2 or len(val) > 100:
+            raise serializers.ValidationError("Full name must be between 2 and 100 characters.")
+        if not NAME_PATTERN.match(val):
+            raise serializers.ValidationError("Full name can only contain letters, spaces, periods, apostrophes, and hyphens.")
+        return val
 
     def validate_email(self, value):
-        val = str(value).strip().lower()
+        val = str(value or '').strip().lower()
         if not val:
             raise serializers.ValidationError("Email is required.")
         qs = Employee.objects.filter(email__iexact=val)
@@ -38,37 +60,119 @@ class EmployeeSerializer(serializers.ModelSerializer):
         return val
 
     def validate_job_title(self, value):
-        if not value or not str(value).strip():
+        val = str(value or '').strip()
+        if not val:
             raise serializers.ValidationError("Job title is required and cannot be blank.")
-        return str(value).strip()
+        if len(val) < 2 or len(val) > 100:
+            raise serializers.ValidationError("Job title must be between 2 and 100 characters.")
+        return val
 
     def validate_department(self, value):
-        if not value or not str(value).strip():
+        val = str(value or '').strip()
+        if not val:
             raise serializers.ValidationError("Department is required and cannot be blank.")
-        return str(value).strip()
+        if len(val) < 2 or len(val) > 100:
+            raise serializers.ValidationError("Department must be between 2 and 100 characters.")
+        return val
+
+    def validate_role(self, value):
+        val = str(value or '').strip().lower()
+        if val not in VALID_ROLES:
+            raise serializers.ValidationError(f"Role must be one of: {', '.join(VALID_ROLES)}.")
+        return val
+
+    def validate_status(self, value):
+        val = str(value or '').strip()
+        if val not in VALID_STATUSES:
+            raise serializers.ValidationError(f"Status must be one of: {', '.join(VALID_STATUSES)}.")
+        return val
+
+    def validate_employment_type(self, value):
+        val = str(value or '').strip()
+        if val not in VALID_EMPLOYMENT_TYPES:
+            raise serializers.ValidationError(f"Employment type must be one of: {', '.join(VALID_EMPLOYMENT_TYPES)}.")
+        return val
 
     def validate_phone(self, value):
-        if not value or not str(value).strip():
+        val = str(value or '').strip()
+        if not val:
             raise serializers.ValidationError("Phone number is required.")
-        cleaned = re.sub(r'[\s\-\(\)\+]', '', str(value).strip())
-        if len(cleaned) < 7:
-            raise serializers.ValidationError("Please provide a valid phone number (at least 7 digits).")
-        return str(value).strip()
+        if not PHONE_CHARS_PATTERN.match(val):
+            raise serializers.ValidationError("Phone number contains invalid characters. Use only digits, spaces, +, -, and parentheses.")
+        digits = re.sub(r'\D', '', val)
+        if len(digits) < 7 or len(digits) > 15:
+            raise serializers.ValidationError("Please provide a valid phone number (7 to 15 digits).")
+        return val
 
     def validate_location(self, value):
-        if not value or not str(value).strip():
+        val = str(value or '').strip()
+        if not val:
             raise serializers.ValidationError("Location is required and cannot be blank.")
-        return str(value).strip()
+        if len(val) < 2 or len(val) > 100:
+            raise serializers.ValidationError("Location must be between 2 and 100 characters.")
+        return val
+
+    def validate_manager(self, value):
+        if value is None:
+            return value
+        val = str(value).strip()
+        if len(val) > 100:
+            raise serializers.ValidationError("Manager name cannot exceed 100 characters.")
+        return val
 
     def validate_salary(self, value):
         if value is None or int(value) <= 0:
             raise serializers.ValidationError("Annual salary must be a positive number greater than 0.")
+        if int(value) > 1_000_000_000:
+            raise serializers.ValidationError("Annual salary exceeds the maximum allowed limit.")
         return int(value)
+
+    def validate_pf(self, value):
+        if value is None or value == '':
+            return 0
+        try:
+            dec = Decimal(str(value))
+        except (InvalidOperation, ValueError):
+            raise serializers.ValidationError("PF must be a valid number.")
+        if dec < 0:
+            raise serializers.ValidationError("PF cannot be negative.")
+        if dec > Decimal('9999999999.99'):
+            raise serializers.ValidationError("PF exceeds the maximum allowed limit.")
+        return value
+
+    def validate_esi(self, value):
+        if value is None or value == '':
+            return 0
+        try:
+            dec = Decimal(str(value))
+        except (InvalidOperation, ValueError):
+            raise serializers.ValidationError("ESI must be a valid number.")
+        if dec < 0:
+            raise serializers.ValidationError("ESI cannot be negative.")
+        if dec > Decimal('9999999999.99'):
+            raise serializers.ValidationError("ESI exceeds the maximum allowed limit.")
+        return value
 
     def validate_join_date(self, value):
         if not value:
             raise serializers.ValidationError("Joining date is required.")
+        if value < date(1950, 1, 1):
+            raise serializers.ValidationError("Joining date cannot be earlier than 1950-01-01.")
+        if value > timezone.localdate() + timedelta(days=366):
+            raise serializers.ValidationError("Joining date cannot be more than 1 year in the future.")
         return value
+
+    def validate_avatar(self, value):
+        if not value:
+            return value
+        val = str(value).strip()
+        if val.startswith('/media/'):
+            return val
+        try:
+            _url_validator(val)
+        except DjangoValidationError:
+            raise serializers.ValidationError("Avatar must be a valid http/https URL or uploaded media path.")
+        return val
 
     def validate(self, attrs):
         request = self.context.get('request')
@@ -137,6 +241,11 @@ class EmployeeSerializer(serializers.ModelSerializer):
 
         if not validated_data.get('biometric_ref') and emp_id:
             validated_data['biometric_ref'] = f"BIO-{emp_id}"
+
+        # Calculate PF as 12% of monthly salary if not provided
+        if 'pf' not in validated_data or validated_data.get('pf') in (None, ''):
+            sal = Decimal(str(validated_data.get('salary') or 0))
+            validated_data['pf'] = (sal / Decimal('12') * Decimal('0.12')).quantize(Decimal('0.01'))
 
         # Create or link associated User account
         email = validated_data.get('email')

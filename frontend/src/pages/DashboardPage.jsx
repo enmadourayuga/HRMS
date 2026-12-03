@@ -7,12 +7,16 @@ export default function DashboardPage({
   hrStats,
   todayAttendance,
   leaves,
+  advanceSalaries = [],
   announcements,
   onOpenLeaveModal,
   onOpenEmployeeModal,
   onOpenAnnouncementModal,
   onLeaveAction,
-  onGoToLeaves
+  onApproveAdvanceSalary,
+  onRejectAdvanceSalary,
+  onGoToLeaves,
+  onGoToPayroll
 }) {
   return (
     <div className="space-y-6">
@@ -187,6 +191,60 @@ export default function DashboardPage({
       )}
 
       {/* ACTIONABLE SECTION: Pending leaves & Bulletins */}
+      {isHR && advanceSalaries.filter(a => a.status === 'Pending').length > 0 && (
+        <div className="bg-white rounded-2xl border border-amber-200/80 p-6 shadow-sm">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h3 className="font-bold text-slate-900 text-base">Pending Advance Salary Requests</h3>
+              <p className="text-xs text-slate-500">75% monthly salary advance requests awaiting HR approval</p>
+            </div>
+            <button onClick={onGoToPayroll} className="text-xs font-bold text-indigo-600 hover:text-indigo-800">
+              View in Payroll ({advanceSalaries.length}) &rarr;
+            </button>
+          </div>
+          <div className="space-y-3">
+            {advanceSalaries
+              .filter(a => a.status === 'Pending')
+              .slice(0, 4)
+              .map(adv => (
+                <div
+                  key={adv.id}
+                  className="p-4 rounded-xl border border-slate-100 bg-slate-50/50 hover:bg-slate-50 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-slate-900 text-sm">{adv.employee_name}</span>
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-mono font-bold">
+                        ₹{Number(adv.amount).toLocaleString('en-IN')}
+                      </span>
+                      <span className="text-xs text-slate-400">
+                        Deduct in {adv.deduction_month} {adv.deduction_year}
+                      </span>
+                    </div>
+                    <div className="text-xs text-slate-500 mt-1 italic">
+                      &ldquo;{adv.reason || 'No reason provided'}&rdquo;
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      onClick={() => onApproveAdvanceSalary?.(adv)}
+                      className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
+                    >
+                      <i className="fa-solid fa-check"></i> Approve
+                    </button>
+                    <button
+                      onClick={() => onRejectAdvanceSalary?.(adv)}
+                      className="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-200 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5"
+                    >
+                      <i className="fa-solid fa-xmark"></i> Reject
+                    </button>
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Pending Leaves List */}
         <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-sm">

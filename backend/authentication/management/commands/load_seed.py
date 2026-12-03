@@ -4,18 +4,71 @@ from decimal import Decimal
 from pathlib import Path
 from django.core.management.base import BaseCommand
 from django.conf import settings
+from django.db import transaction
 from authentication.models import User
 from employees.models import Employee
 from attendance.models import AttendanceRecord
 from leaves.models import LeaveRequest
-from payroll.models import PayrollEntry
+from payroll.models import PayrollEntry, AdvanceSalaryRequest
 from payroll.serializers import calculate_deductions_total
 from announcements.models import Announcement
 
+
 class Command(BaseCommand):
-    help = 'Load seed data from backend/data/seedData.json'
+    help = 'Load seed data locally, or ensure a clean HR-admin-only state in live/Render deployments.'
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            '--full',
+            action='store_true',
+            help='Force loading full dummy seed data from seedData.json.',
+        )
+
+    def _ensure_live_hr_only(self):
+        email = os.getenv('HR_ADMIN_EMAIL', 'hr@hrms.com')
+        password = os.getenv('HR_ADMIN_PASSWORD', 'password123')
+        has_dummy_data = (
+            User.objects.filter(email='alex.morgan@hrms.com').exists()
+            or Employee.objects.filter(id='EMP-002').exists()
+        )
+
+        if User.objects.exists() and not has_dummy_data:
+            self.stdout.write('Live database already initialized; skipping load_seed.')
+            return
+
+        with transaction.atomic():
+            if has_dummy_data:
+                Announcement.objects.all().delete()
+                AdvanceSalaryRequest.objects.all().delete()
+                PayrollEntry.objects.all().delete()
+                LeaveRequest.objects.all().delete()
+                AttendanceRecord.objects.all().delete()
+                Employee.objects.all().delete()
+                User.objects.all().delete()
+
+            user = User.objects.create_user(
+                id='USR-HR-001',
+                email=email,
+                password=password,
+                role='hr',
+                is_hr_admin=True,
+                is_staff=True,
+                is_active=True,
+                employee_id=None,
+            )
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                f'Initialized live database with HR admin account: {user.email} (id={user.id})'
+            )
+        )
 
     def handle(self, *args, **options):
+        is_live = bool(os.getenv('RENDER') or os.getenv('DATABASE_URL') or not settings.DEBUG)
+        if is_live and not options['full']:
+            self._ensure_live_hr_only()
+            return
+
         seed_path = settings.BASE_DIR / 'data' / 'seedData.json'
         if not seed_path.exists():
             # Try alternate path

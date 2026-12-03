@@ -1,4 +1,13 @@
 import React, { useRef, useState } from 'react';
+import {
+  validateFullName,
+  validateEmail,
+  validatePassword,
+  validatePhone,
+  validateTextRange,
+  validateJoinDate,
+  validateImageFile
+} from '../../utils/validation';
 
 const PRESET_AVATARS = [
   'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&h=200&fit=crop&crop=faces',
@@ -30,6 +39,13 @@ export default function AddEmployeeModal({
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (file) {
+      const fileErr = validateImageFile(file);
+      if (fileErr) {
+        setLocalError(fileErr);
+        e.target.value = '';
+        return;
+      }
+      setLocalError('');
       const previewUrl = URL.createObjectURL(file);
       setEmployeeForm(prev => ({
         ...prev,
@@ -62,43 +78,42 @@ export default function AddEmployeeModal({
     e.preventDefault();
     setLocalError('');
 
-    if (!employeeForm.name?.trim()) {
-      setLocalError('Full Name is required.');
+    const err =
+      validateFullName(employeeForm.name) ||
+      validateEmail(employeeForm.email) ||
+      validatePassword(employeeForm.password) ||
+      validateTextRange(employeeForm.job_title, 'Job title', 2, 100) ||
+      validateTextRange(employeeForm.department, 'Department', 2, 100);
+    if (err) {
+      setLocalError(err);
       return;
     }
-    if (!employeeForm.email?.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(employeeForm.email.trim())) {
-      setLocalError('A valid work email is required.');
-      return;
-    }
-    if (!employeeForm.password?.trim() || employeeForm.password.trim().length < 6) {
-      setLocalError('Login password is required (minimum 6 characters).');
-      return;
-    }
-    if (!employeeForm.job_title?.trim()) {
-      setLocalError('Job title is required.');
-      return;
-    }
-    if (!employeeForm.department?.trim()) {
-      setLocalError('Department is required.');
-      return;
-    }
+
     const salaryVal = Number(employeeForm.salary);
-    if (!employeeForm.salary || isNaN(salaryVal) || salaryVal <= 0) {
-      setLocalError('Annual salary must be a valid positive number greater than 0.');
+    if (!employeeForm.salary || Number.isNaN(salaryVal) || salaryVal <= 0 || salaryVal > 1000000000) {
+      setLocalError('Annual salary must be a positive number between 1 and 1,000,000,000.');
       return;
     }
-    if (!employeeForm.phone?.trim() || employeeForm.phone.replace(/[\s\-\(\)\+]/g, '').length < 7) {
-      setLocalError('Phone number is required (at least 7 digits).');
+    const pfVal = employeeForm.pf === '' || employeeForm.pf === undefined ? 0 : Number(employeeForm.pf);
+    if (Number.isNaN(pfVal) || pfVal < 0) {
+      setLocalError('PF must be a valid non-negative number.');
       return;
     }
-    if (!employeeForm.location?.trim()) {
-      setLocalError('Work location is required.');
+    const esiVal = employeeForm.esi === '' || employeeForm.esi === undefined ? 0 : Number(employeeForm.esi);
+    if (Number.isNaN(esiVal) || esiVal < 0) {
+      setLocalError('ESI must be a valid non-negative number.');
       return;
     }
-    if (!employeeForm.join_date) {
-      setLocalError('Joining date is required.');
+
+    const detailErr =
+      validatePhone(employeeForm.phone) ||
+      validateTextRange(employeeForm.location, 'Work location', 2, 100) ||
+      validateJoinDate(employeeForm.join_date);
+    if (detailErr) {
+      setLocalError(detailErr);
       return;
     }
+
     if ((employeeForm.role === 'hr' || employeeForm.is_hr_admin) && !hasHRAdminPrivilege) {
       setLocalError('Permission denied: Only HR administrators can create new HR accounts.');
       return;
@@ -292,13 +307,14 @@ export default function AddEmployeeModal({
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
-                    minLength={6}
+                    minLength={8}
+                    maxLength={128}
                     value={employeeForm.password}
                     onChange={e => {
                       setLocalError('');
                       setEmployeeForm({ ...employeeForm, password: e.target.value });
                     }}
-                    placeholder="Min. 6 chars (e.g. password123)"
+                    placeholder="Min. 8 chars, letters & numbers"
                     className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 pr-9 focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                   <button
@@ -374,7 +390,12 @@ export default function AddEmployeeModal({
                 value={employeeForm.salary}
                 onChange={e => {
                   setLocalError('');
-                  setEmployeeForm({ ...employeeForm, salary: e.target.value });
+                  const newSalary = e.target.value;
+                  const numSalary = Number(newSalary);
+                  const calculatedPf = !isNaN(numSalary) && numSalary > 0
+                    ? String(Number(((numSalary / 12) * 0.12).toFixed(2)))
+                    : '';
+                  setEmployeeForm({ ...employeeForm, salary: newSalary, pf: calculatedPf });
                 }}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
@@ -392,6 +413,41 @@ export default function AddEmployeeModal({
                   setEmployeeForm({ ...employeeForm, phone: e.target.value });
                 }}
                 placeholder="+91 98765 43210"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+          </div>
+
+          {/* Section: PF & ESI */}
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                PF (12% of Monthly Salary) (INR)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                readOnly
+                placeholder="Auto-calculated (12%)"
+                value={employeeForm.pf ?? ''}
+                className="w-full bg-slate-100 text-slate-600 border border-slate-200 rounded-xl px-3 py-2 cursor-not-allowed focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                ESI (Employee State Insurance) (INR)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                placeholder="e.g. 500"
+                value={employeeForm.esi ?? ''}
+                onChange={e => {
+                  setLocalError('');
+                  setEmployeeForm({ ...employeeForm, esi: e.target.value });
+                }}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>

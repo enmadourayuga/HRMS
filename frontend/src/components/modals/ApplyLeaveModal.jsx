@@ -61,6 +61,13 @@ export default function ApplyLeaveModal({
       return;
     }
 
+    if (leaveForm.reason.trim().length < 5 || leaveForm.reason.trim().length > 1000) {
+      setErrorMsg('Reason must be between 5 and 1000 characters.');
+      setShake(true);
+      setTimeout(() => setShake(false), 500);
+      return;
+    }
+
     if (new Date(leaveForm.end_date) < new Date(leaveForm.start_date)) {
       setErrorMsg('End date cannot be earlier than start date.');
       setShake(true);
@@ -173,6 +180,8 @@ export default function ApplyLeaveModal({
             <textarea
               rows="3"
               required
+              minLength={5}
+              maxLength={1000}
               value={leaveForm.reason}
               onChange={e => setLeaveForm({ ...leaveForm, reason: e.target.value })}
               placeholder="State the purpose for your leave..."

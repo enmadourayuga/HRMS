@@ -12,6 +12,8 @@ class Employee(models.Model):
     is_hr_admin = models.BooleanField(default=False)
     join_date = models.DateField(null=True, blank=True)
     salary = models.IntegerField(default=0)
+    pf = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    esi = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     phone = models.CharField(max_length=30, blank=True, null=True)
     location = models.CharField(max_length=100, blank=True, null=True)
     avatar = models.TextField(blank=True, null=True)

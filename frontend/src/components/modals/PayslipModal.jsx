@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { downloadPayslip } from '../../utils/payslipDownload';
+import PrintablePayslip from './PrintablePayslip';
 
 export default function PayslipModal({
   selectedPayslip,
@@ -12,15 +13,19 @@ export default function PayslipModal({
 }) {
   const [isEditing, setIsEditing] = useState(initialEditMode);
   const [saving, setSaving] = useState(false);
+  const [showDeductionBreakdown, setShowDeductionBreakdown] = useState(false);
   const [baseSalary, setBaseSalary] = useState(0);
   const [attendanceDeduction, setAttendanceDeduction] = useState(0);
   const [incomeTax, setIncomeTax] = useState(0);
   const [providentFund, setProvidentFund] = useState(0);
+  const [esi, setEsi] = useState(0);
   const [healthInsurance, setHealthInsurance] = useState(0);
+  const [advanceSalary, setAdvanceSalary] = useState(0);
 
   useEffect(() => {
     if (!selectedPayslip) return;
     setIsEditing(Boolean(initialEditMode && isHR));
+    setShowDeductionBreakdown(false);
     const ded = selectedPayslip.deductions || {};
     const lop = ded.attendanceDeduction !== undefined
       ? Number(ded.attendanceDeduction)
@@ -32,7 +37,9 @@ export default function PayslipModal({
     setAttendanceDeduction(lop);
     setIncomeTax(Number(ded.incomeTax || 0));
     setProvidentFund(Number(ded.providentFund || 0));
+    setEsi(Number(ded.esi || 0));
     setHealthInsurance(Number(ded.healthInsurance || 0));
+    setAdvanceSalary(Number(ded.advanceSalary || 0));
   }, [selectedPayslip, initialEditMode, isHR]);
 
   if (!selectedPayslip) return null;
@@ -49,7 +56,9 @@ export default function PayslipModal({
     Number(attendanceDeduction || 0) +
       Number(incomeTax || 0) +
       Number(providentFund || 0) +
-      Number(healthInsurance || 0)
+      Number(esi || 0) +
+      Number(healthInsurance || 0) +
+      Number(advanceSalary || 0)
   );
   const computedNet = Math.max(0, computedGross - computedTotalDeductions);
 
@@ -58,6 +67,18 @@ export default function PayslipModal({
 
   const handleSave = async (andApprove) => {
     if (!onSave) return;
+    const numericFields = [
+      baseSalary,
+      attendanceDeduction,
+      incomeTax,
+      providentFund,
+      esi,
+      healthInsurance,
+      advanceSalary
+    ];
+    if (numericFields.some(v => Number.isNaN(Number(v)) || Number(v) < 0)) {
+      return;
+    }
     setSaving(true);
     try {
       const payload = {
@@ -67,7 +88,9 @@ export default function PayslipModal({
           ...(selectedPayslip.deductions || {}),
           incomeTax: Number(incomeTax || 0),
           providentFund: Number(providentFund || 0),
+          esi: Number(esi || 0),
           healthInsurance: Number(healthInsurance || 0),
+          advanceSalary: Number(advanceSalary || 0),
           attendanceDeduction: Number(attendanceDeduction || 0),
           lossOfPay: Number(attendanceDeduction || 0)
         },
@@ -81,8 +104,9 @@ export default function PayslipModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-3xl max-w-xl w-full p-8 shadow-2xl modal-enter max-h-[90vh] overflow-y-auto" id="printable-payslip">
+    <>
+      <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 print:hidden">
+        <div className="bg-white rounded-3xl max-w-xl w-full p-8 shadow-2xl modal-enter max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between pb-4 border-b border-slate-200">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">
@@ -204,12 +228,22 @@ export default function PayslipModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Provident Fund (₹)</label>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Provident Fund / PF (₹)</label>
                   <input
                     type="number"
                     min="0"
                     value={providentFund}
                     onChange={(e) => setProvidentFund(Math.max(0, Number(e.target.value)))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">ESI (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={esi}
+                    onChange={(e) => setEsi(Math.max(0, Number(e.target.value)))}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
@@ -220,6 +254,16 @@ export default function PayslipModal({
                     min="0"
                     value={healthInsurance}
                     onChange={(e) => setHealthInsurance(Math.max(0, Number(e.target.value)))}
+                    className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-600 mb-1">Advance Salary Deduction (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    value={advanceSalary}
+                    onChange={(e) => setAdvanceSalary(Math.max(0, Number(e.target.value)))}
                     className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                   />
                 </div>
@@ -251,11 +295,76 @@ export default function PayslipModal({
                     ₹{Number(selectedPayslip.base_salary).toLocaleString('en-IN')}
                   </span>
                 </div>
-                <div className="flex justify-between text-rose-600">
-                  <span>Total Deductions & Tax / PF</span>
-                  <span className="font-mono font-semibold">
-                    -₹{Number(selectedPayslip.total_deductions).toLocaleString('en-IN')}
-                  </span>
+                <div className="pt-1 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setShowDeductionBreakdown((prev) => !prev)}
+                    aria-expanded={showDeductionBreakdown}
+                    className="w-full flex justify-between items-center text-rose-600 font-semibold py-1 hover:bg-rose-50/50 rounded-lg px-1 -mx-1 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center gap-1.5">
+                      <i
+                        className={`fa-solid fa-chevron-right text-[10px] transition-transform duration-200 print:hidden ${
+                          showDeductionBreakdown ? 'rotate-90' : ''
+                        }`}
+                      ></i>
+                      <span>Total Deductions</span>
+                      <span className="text-[10px] font-normal text-rose-400 print:hidden">
+                        ({showDeductionBreakdown ? 'Hide breakdown' : 'Show breakdown'})
+                      </span>
+                    </span>
+                    <span className="font-mono font-semibold">
+                      -₹{Number(selectedPayslip.total_deductions).toLocaleString('en-IN')}
+                    </span>
+                  </button>
+
+                  <div
+                    className={`${
+                      showDeductionBreakdown ? 'block' : 'hidden print:block'
+                    } pl-4 pr-1 pt-1.5 space-y-1.5 border-l-2 border-rose-100 ml-1 mt-1`}
+                  >
+                    {[
+                      {
+                        label: 'Income Tax / TDS',
+                        amount: Number(selectedPayslip.deductions?.incomeTax || 0),
+                      },
+                      {
+                        label: 'Provident Fund (PF)',
+                        amount: Number(selectedPayslip.deductions?.providentFund || 0),
+                      },
+                      {
+                        label: 'ESI (Employee State Insurance)',
+                        amount: Number(selectedPayslip.deductions?.esi || 0),
+                      },
+                      {
+                        label: 'Health Insurance',
+                        amount: Number(selectedPayslip.deductions?.healthInsurance || 0),
+                      },
+                      {
+                        label: 'Attendance / LOP Deduction',
+                        amount: Number(
+                          selectedPayslip.deductions?.attendanceDeduction ??
+                            selectedPayslip.deductions?.lossOfPay ??
+                            0
+                        ),
+                      },
+                      ...(Number(selectedPayslip.deductions?.advanceSalary || 0) > 0
+                        ? [
+                            {
+                              label: 'Advance Salary Deduction',
+                              amount: Number(selectedPayslip.deductions.advanceSalary),
+                            },
+                          ]
+                        : []),
+                    ].map((item) => (
+                      <div key={item.label} className="flex justify-between text-rose-600/80 text-xs">
+                        <span>{item.label}</span>
+                        <span className="font-mono">
+                          -₹{item.amount.toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
               <div className="bg-emerald-50 px-4 py-3 border-t border-emerald-100 flex justify-between text-emerald-800 font-bold text-sm">
@@ -353,6 +462,8 @@ export default function PayslipModal({
           </div>
         </div>
       </div>
-    </div>
+      </div>
+      <PrintablePayslip payslip={selectedPayslip} />
+    </>
   );
 }

@@ -3,8 +3,6 @@ import React from 'react';
 export default function Header({
   user,
   employeeProfile,
-  demoUsers,
-  onSwitchDemo,
   onLogout,
   onOpenProfile
 }) {
@@ -37,26 +35,8 @@ export default function Header({
         </div>
       </div>
 
-      {/* Right Header: Demo Switcher, Profile, Logout */}
+      {/* Right Header: Profile, Logout */}
       <div className="flex items-center gap-3">
-        {/* Quick Demo Switcher Dropdown */}
-        <div className="hidden sm:flex items-center gap-2">
-          <span className="text-xs text-slate-400 font-medium">
-            <i className="fa-solid fa-repeat text-indigo-500 mr-1"></i>Switch Demo:
-          </span>
-          <select
-            value={user.email}
-            onChange={(e) => onSwitchDemo(e.target.value)}
-            className="text-xs bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer"
-          >
-            {demoUsers.map(u => (
-              <option key={u.email} value={u.email}>{u.label}</option>
-            ))}
-          </select>
-        </div>
-
-        <div className="h-6 w-px bg-slate-200 hidden sm:block"></div>
-
         {/* User profile button */}
         <button
           onClick={onOpenProfile}

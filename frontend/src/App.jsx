@@ -25,16 +25,6 @@ import EditEmployeeModal from './components/modals/EditEmployeeModal';
 import AddAnnouncementModal from './components/modals/AddAnnouncementModal';
 import PayslipModal from './components/modals/PayslipModal';
 
-// Demo user shortcuts
-const DEMO_USERS = [
-  { label: 'Elena Rostova (HR Admin)', email: 'hr@hrms.com', role: 'hr', is_hr_admin: true },
-  { label: 'Clara Oswald (HR Staff)', email: 'clara.hr@hrms.com', role: 'hr', is_hr_admin: false },
-  { label: 'Alex Morgan (Engineering)', email: 'alex.morgan@hrms.com', role: 'employee' },
-  { label: 'Sarah Chen (Design)', email: 'sarah.chen@hrms.com', role: 'employee' },
-  { label: 'Marcus Vance (DevOps)', email: 'marcus.vance@hrms.com', role: 'employee' },
-  { label: 'Priya Patel (Marketing)', email: 'priya.patel@hrms.com', role: 'employee' },
-];
-
 export default function App() {
   const [user, setUser] = useState(tokenStorage.getUser());
   const [employeeProfile, setEmployeeProfile] = useState(null);
@@ -101,8 +91,8 @@ export default function App() {
   });
 
   // Login form state
-  const [loginEmail, setLoginEmail] = useState('hr@hrms.com');
-  const [loginPassword, setLoginPassword] = useState('password123');
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
   const [loginLoading, setLoginLoading] = useState(false);
 
   const addToast = useCallback((message, type = 'info') => {
@@ -596,7 +586,6 @@ export default function App() {
       <>
         <ToastContainer position="top-right" autoClose={3500} hideProgressBar newestOnTop closeOnClick pauseOnHover theme="light" />
         <LoginPage
-          demoUsers={DEMO_USERS}
           loginEmail={loginEmail}
           setLoginEmail={setLoginEmail}
           loginPassword={loginPassword}
@@ -620,8 +609,6 @@ export default function App() {
       <Header
         user={user}
         employeeProfile={employeeProfile}
-        demoUsers={DEMO_USERS}
-        onSwitchDemo={(email) => handleLogin(null, email, 'password123')}
         onLogout={handleLogout}
         onOpenProfile={() => setActiveTab('profile')}
       />

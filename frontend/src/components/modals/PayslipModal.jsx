@@ -106,7 +106,7 @@ export default function PayslipModal({
   return (
     <>
       <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4 print:hidden">
-        <div className="bg-white rounded-3xl max-w-xl w-full p-8 shadow-2xl modal-enter max-h-[90vh] overflow-y-auto">
+        <div className="bg-white rounded-3xl max-w-xl w-full p-8 shadow-2xl modal-enter max-h-[90vh] overflow-y-auto no-scrollbar">
         <div className="flex items-center justify-between pb-4 border-b border-slate-200">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold text-sm">

@@ -47,6 +47,7 @@ export default function App() {
   const [attendance, setAttendance] = useState([]);
   const [leaves, setLeaves] = useState([]);
   const [payroll, setPayroll] = useState([]);
+  const [advanceSalaries, setAdvanceSalaries] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
 
   // Modals state
@@ -80,6 +81,8 @@ export default function App() {
     department: 'Engineering',
     role: 'employee',
     salary: '',
+    pf: '',
+    esi: '',
     phone: '',
     location: 'Bengaluru (HQ)',
     join_date: new Date().toISOString().split('T')[0],
@@ -119,11 +122,12 @@ export default function App() {
     if (!tokenStorage.getAccess()) return;
     try {
       setLoading(true);
-      const [empRes, attRes, leaveRes, payRes, annRes] = await Promise.all([
+      const [empRes, attRes, leaveRes, payRes, advRes, annRes] = await Promise.all([
         API.getEmployees().catch(() => []),
         API.getAttendance().catch(() => []),
         API.getLeaves().catch(() => []),
         API.getPayroll().catch(() => []),
+        API.getAdvanceSalaries().catch(() => []),
         API.getAnnouncements().catch(() => []),
       ]);
 
@@ -131,6 +135,7 @@ export default function App() {
       setAttendance(attRes);
       setLeaves(leaveRes);
       setPayroll(payRes);
+      setAdvanceSalaries(advRes);
       setAnnouncements(annRes);
 
       // Find current user's employee profile
@@ -286,6 +291,47 @@ export default function App() {
     }
   };
 
+  const handleGeneratePayslip = async ({ employee_id, month, year }) => {
+    try {
+      await API.createPayroll({ employee_id, month, year });
+      addToast(`Payslip generated for ${month} ${year}!`, 'success');
+      refreshData();
+    } catch (err) {
+      addToast(err.message || 'Failed to generate payslip.', 'error');
+    }
+  };
+
+  const handleRequestAdvanceSalary = async ({ reason }) => {
+    try {
+      await API.createAdvanceSalary({ reason });
+      addToast('Advance salary request submitted to HR!', 'success');
+      refreshData();
+    } catch (err) {
+      addToast(err.message || 'Failed to submit advance salary request.', 'error');
+      throw err;
+    }
+  };
+
+  const handleApproveAdvanceSalary = async (adv) => {
+    try {
+      await API.updateAdvanceSalary(adv.id, { status: 'Approved' });
+      addToast(`Advance salary request for ${adv.employee_name} approved!`, 'success');
+      refreshData();
+    } catch (err) {
+      addToast(err.message || 'Failed to approve advance salary request.', 'error');
+    }
+  };
+
+  const handleRejectAdvanceSalary = async (adv) => {
+    try {
+      await API.updateAdvanceSalary(adv.id, { status: 'Rejected' });
+      addToast(`Advance salary request for ${adv.employee_name} rejected.`, 'warning');
+      refreshData();
+    } catch (err) {
+      addToast(err.message || 'Failed to reject advance salary request.', 'error');
+    }
+  };
+
   // Add Employee
   const handleAddEmployee = async (e) => {
     if (e && e.preventDefault) e.preventDefault();
@@ -297,6 +343,10 @@ export default function App() {
     const department = employeeForm.department?.trim() || '';
     const role = employeeForm.role || 'employee';
     const salary = parseInt(employeeForm.salary, 10);
+    const pf = !isNaN(salary) && salary > 0
+      ? Number(((salary / 12) * 0.12).toFixed(2))
+      : 0;
+    const esi = employeeForm.esi === '' || employeeForm.esi === undefined ? 0 : parseFloat(employeeForm.esi);
     const phone = employeeForm.phone?.trim() || '';
     const location = employeeForm.location?.trim() || '';
     const join_date = employeeForm.join_date;
@@ -325,6 +375,14 @@ export default function App() {
     }
     if (isNaN(salary) || salary <= 0) {
       addToast('Please enter a valid annual salary greater than 0.', 'error');
+      return;
+    }
+    if (isNaN(pf) || pf < 0) {
+      addToast('Please enter a valid non-negative PF amount.', 'error');
+      return;
+    }
+    if (isNaN(esi) || esi < 0) {
+      addToast('Please enter a valid non-negative ESI amount.', 'error');
       return;
     }
     if (!phone || phone.replace(/[\s\-\(\)\+]/g, '').length < 7) {
@@ -382,6 +440,8 @@ export default function App() {
         role,
         is_hr_admin: role === 'hr',
         salary,
+        pf,
+        esi,
         phone,
         location,
         avatar: avatarUrl,
@@ -402,6 +462,8 @@ export default function App() {
         department: 'Engineering',
         role: 'employee',
         salary: '',
+        pf: '',
+        esi: '',
         phone: '',
         location: 'Bengaluru (HQ)',
         join_date: new Date().toISOString().split('T')[0],
@@ -570,6 +632,7 @@ export default function App() {
           activeTab={activeTab}
           setActiveTab={setActiveTab}
           pendingLeavesCount={hrStats.pendingLeaves}
+          pendingAdvancesCount={advanceSalaries.filter(a => a.status === 'Pending').length}
           loading={loading}
           onRefresh={refreshData}
         />
@@ -583,12 +646,16 @@ export default function App() {
               hrStats={hrStats}
               todayAttendance={todayAttendance}
               leaves={leaves}
+              advanceSalaries={advanceSalaries}
               announcements={announcements}
               onOpenLeaveModal={() => setModalLeaveOpen(true)}
               onOpenEmployeeModal={() => setModalEmployeeOpen(true)}
               onOpenAnnouncementModal={() => setModalAnnouncementOpen(true)}
               onLeaveAction={handleLeaveAction}
+              onApproveAdvanceSalary={handleApproveAdvanceSalary}
+              onRejectAdvanceSalary={handleRejectAdvanceSalary}
               onGoToLeaves={() => setActiveTab('leaves')}
+              onGoToPayroll={() => setActiveTab('payroll')}
             />
           )}
 
@@ -654,7 +721,9 @@ export default function App() {
             <PayrollPage
               isHR={isHR}
               payroll={payroll}
+              employees={employees}
               employeeProfile={employeeProfile}
+              advanceSalaries={advanceSalaries}
               onSelectPayslip={(ps) => {
                 setSelectedPayslip(ps);
                 setPayslipModalEditing(false);
@@ -662,6 +731,10 @@ export default function App() {
               onApprovePayslip={handleApprovePayslip}
               onRejectPayslip={handleRejectPayslip}
               onEditPayslip={handleEditPayslip}
+              onGeneratePayslip={handleGeneratePayslip}
+              onRequestAdvanceSalary={handleRequestAdvanceSalary}
+              onApproveAdvanceSalary={handleApproveAdvanceSalary}
+              onRejectAdvanceSalary={handleRejectAdvanceSalary}
             />
           )}
 

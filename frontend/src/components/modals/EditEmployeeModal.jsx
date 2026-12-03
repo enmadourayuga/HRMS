@@ -1,5 +1,12 @@
 import React, { useState, useRef } from 'react';
 import { API } from '../../api';
+import {
+  validateFullName,
+  validateEmail,
+  validatePhone,
+  validateTextRange,
+  validateImageFile
+} from '../../utils/validation';
 
 const PRESET_AVATARS = [
   'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&h=200&fit=crop&crop=faces',
@@ -24,6 +31,8 @@ export default function EditEmployeeModal({
     department: employee?.department || 'Engineering',
     role: employee?.role || 'employee',
     salary: employee?.salary || 0,
+    pf: employee?.pf ?? 0,
+    esi: employee?.esi ?? 0,
     phone: employee?.phone || '',
     location: employee?.location || '',
     status: employee?.status || 'Active',
@@ -35,12 +44,20 @@ export default function EditEmployeeModal({
   const [avatarPreview, setAvatarPreview] = useState(() => employee?.avatar || '');
   const [selectedFile, setSelectedFile] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [localError, setLocalError] = useState('');
 
   if (!isOpen || !employee) return null;
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0];
     if (file) {
+      const fileErr = validateImageFile(file);
+      if (fileErr) {
+        setLocalError(fileErr);
+        e.target.value = '';
+        return;
+      }
+      setLocalError('');
       setSelectedFile(file);
       const objectUrl = URL.createObjectURL(file);
       setAvatarPreview(objectUrl);
@@ -61,6 +78,32 @@ export default function EditEmployeeModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setLocalError('');
+
+    const err =
+      validateFullName(formData.name) ||
+      validateEmail(formData.email) ||
+      validateTextRange(formData.job_title, 'Job title', 2, 100) ||
+      validateTextRange(formData.department, 'Department', 2, 100) ||
+      validatePhone(formData.phone) ||
+      validateTextRange(formData.location, 'Location', 2, 100);
+    if (err) {
+      setLocalError(err);
+      return;
+    }
+
+    const salaryVal = Number(formData.salary);
+    if (!formData.salary || Number.isNaN(salaryVal) || salaryVal <= 0 || salaryVal > 1000000000) {
+      setLocalError('Annual salary must be a positive number between 1 and 1,000,000,000.');
+      return;
+    }
+    const pfVal = formData.pf === '' || formData.pf === undefined ? 0 : Number(formData.pf);
+    const esiVal = formData.esi === '' || formData.esi === undefined ? 0 : Number(formData.esi);
+    if (Number.isNaN(pfVal) || pfVal < 0 || Number.isNaN(esiVal) || esiVal < 0) {
+      setLocalError('PF and ESI must be valid non-negative numbers.');
+      return;
+    }
+
     setLoading(true);
     try {
       let finalAvatar = formData.avatar;
@@ -78,17 +121,19 @@ export default function EditEmployeeModal({
       }
 
       const payload = {
-        name: formData.name,
-        email: formData.email,
-        job_title: formData.job_title,
-        department: formData.department,
+        name: formData.name.trim(),
+        email: formData.email.trim().toLowerCase(),
+        job_title: formData.job_title.trim(),
+        department: formData.department.trim(),
         role: formData.role,
         salary: parseInt(formData.salary, 10) || 0,
-        phone: formData.phone,
-        location: formData.location,
+        pf: parseFloat(formData.pf) || 0,
+        esi: parseFloat(formData.esi) || 0,
+        phone: formData.phone.trim(),
+        location: formData.location.trim(),
         status: formData.status,
         employment_type: formData.employment_type,
-        manager: formData.manager,
+        manager: formData.manager?.trim() || '',
         avatar: finalAvatar
       };
 
@@ -97,7 +142,7 @@ export default function EditEmployeeModal({
       onClose();
     } catch (err) {
       console.error('Failed to update employee:', err);
-      alert(err.message || 'Failed to update employee details.');
+      setLocalError(err.message || 'Failed to update employee details.');
     } finally {
       setLoading(false);
     }
@@ -120,6 +165,13 @@ export default function EditEmployeeModal({
             <i className="fa-solid fa-xmark"></i>
           </button>
         </div>
+
+        {localError && (
+          <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+            <i className="fa-solid fa-circle-exclamation shrink-0"></i>
+            <span>{localError}</span>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs">
           {/* Profile Picture Section */}
@@ -254,7 +306,14 @@ export default function EditEmployeeModal({
                 type="number"
                 required
                 value={formData.salary}
-                onChange={e => setFormData({ ...formData, salary: e.target.value })}
+                onChange={e => {
+                  const newSalary = e.target.value;
+                  const numSalary = Number(newSalary);
+                  const calculatedPf = !isNaN(numSalary) && numSalary > 0
+                    ? Number(((numSalary / 12) * 0.12).toFixed(2))
+                    : 0;
+                  setFormData({ ...formData, salary: newSalary, pf: calculatedPf });
+                }}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
@@ -265,6 +324,31 @@ export default function EditEmployeeModal({
                 value={formData.phone}
                 onChange={e => setFormData({ ...formData, phone: e.target.value })}
                 placeholder="+91 98765 43210"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">PF (12% of Monthly Salary) (INR)</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                readOnly
+                value={formData.pf}
+                className="w-full bg-slate-100 text-slate-600 border border-slate-200 rounded-xl px-3 py-2 cursor-not-allowed focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">ESI (Employee State Insurance) (INR)</label>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                value={formData.esi}
+                onChange={e => setFormData({ ...formData, esi: e.target.value })}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>

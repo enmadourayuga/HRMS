@@ -148,7 +148,20 @@ export const API = {
     body: JSON.stringify(leave)
   }),
   getPayroll: () => apiRequest('/payroll/'),
+  createPayroll: (data) => apiRequest('/payroll/', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
   updatePayroll: (id, data) => apiRequest(`/payroll/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(data)
+  }),
+  getAdvanceSalaries: () => apiRequest('/payroll/advance-requests/'),
+  createAdvanceSalary: (data) => apiRequest('/payroll/advance-requests/', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  updateAdvanceSalary: (id, data) => apiRequest(`/payroll/advance-requests/${id}/`, {
     method: 'PATCH',
     body: JSON.stringify(data)
   }),

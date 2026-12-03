@@ -77,18 +77,37 @@ html, body {
 }
 
 /* Print styling for Payslip */
+@page {
+  size: A4 portrait;
+  margin: 12mm;
+}
+
 @media print {
-  body * {
-    visibility: hidden;
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
-  #printable-payslip, #printable-payslip * {
-    visibility: visible;
+
+  body > *:not(#payslip-print-portal) {
+    display: none !important;
   }
-  #printable-payslip {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
+
+  #payslip-print-portal {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    page-break-inside: avoid;
+    break-inside: avoid;
   }
 }
 

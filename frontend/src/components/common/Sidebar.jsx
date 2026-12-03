@@ -5,6 +5,7 @@ export default function Sidebar({
   activeTab,
   setActiveTab,
   pendingLeavesCount,
+  pendingAdvancesCount = 0,
   loading,
   onRefresh
 }) {
@@ -67,11 +68,18 @@ export default function Sidebar({
                 </button>
                 <button
                   onClick={() => setActiveTab('payroll')}
-                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-sm font-semibold transition-all ${
                     activeTab === 'payroll' ? 'bg-indigo-50 text-indigo-600' : 'text-slate-600 hover:bg-slate-50'
                   }`}
                 >
-                  <i className="fa-solid fa-money-bill-wave w-4"></i> Payroll & Payslips
+                  <div className="flex items-center gap-3">
+                    <i className="fa-solid fa-money-bill-wave w-4"></i> Payroll & Payslips
+                  </div>
+                  {pendingAdvancesCount > 0 && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-xs font-bold">
+                      {pendingAdvancesCount}
+                    </span>
+                  )}
                 </button>
                 <button
                   onClick={() => setActiveTab('announcements')}

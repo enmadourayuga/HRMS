@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { API } from '../api';
+import { validateImageFile, validatePhone, validateTextRange } from '../utils/validation';
 
 const PRESET_AVATARS = [
   'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&h=200&fit=crop&crop=faces',
@@ -59,6 +60,12 @@ export default function ProfilePage({
     }
     const file = e.target.files?.[0];
     if (!file) return;
+    const fileErr = validateImageFile(file);
+    if (fileErr) {
+      addToast?.(fileErr, 'error');
+      e.target.value = '';
+      return;
+    }
 
     try {
       setUploading(true);
@@ -116,18 +123,27 @@ export default function ProfilePage({
       setEditInfoOpen(false);
       return;
     }
+    const contactErr =
+      validatePhone(contactForm.phone) ||
+      validateTextRange(contactForm.location, 'Location', 2, 100);
+    if (contactErr) {
+      addToast?.(contactErr, 'error');
+      return;
+    }
     try {
       setSavingInfo(true);
+      const trimmedPhone = contactForm.phone.trim();
+      const trimmedLocation = contactForm.location.trim();
       if (profile.id) {
         await API.updateEmployee(profile.id, {
-          phone: contactForm.phone,
-          location: contactForm.location
+          phone: trimmedPhone,
+          location: trimmedLocation
         });
       }
       onProfileUpdated({
         ...profile,
-        phone: contactForm.phone,
-        location: contactForm.location
+        phone: trimmedPhone,
+        location: trimmedLocation
       });
       addToast?.('Contact details saved!', 'success');
       setEditInfoOpen(false);

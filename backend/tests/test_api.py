@@ -699,6 +699,124 @@ class HRMSApiTests(TestCase):
         res_forbidden = self.client.patch(f'/api/payroll/{py.id}/', {'status': 'Approved'}, format='json')
         self.assertEqual(res_forbidden.status_code, 403)
 
+    def test_employee_pf_esi_and_payslip_deduction(self):
+        """Creating an employee auto-calculates PF at 12% of monthly salary and deducts PF & ESI in payslip."""
+        emp_res = self.client.post('/api/employees/', {
+            'id': 'EMP-PF-001',
+            'name': 'PF ESI Employee',
+            'email': 'pfesi@hrms.com',
+            'password': 'password123',
+            'job_title': 'Developer',
+            'department': 'Engineering',
+            'role': 'employee',
+            'salary': 1200000,
+            'esi': 500,
+            'phone': '+91 9876543210',
+            'location': 'Bengaluru (HQ)',
+            'join_date': '2026-01-01',
+        }, format='json')
+        self.assertEqual(emp_res.status_code, 201)
+        self.assertEqual(float(emp_res.data['pf']), 12000.0)
+        self.assertEqual(float(emp_res.data['esi']), 500.0)
+
+        emp_id = emp_res.data['id']
+        pay_res = self.client.post('/api/payroll/', {
+            'employee_id': emp_id,
+            'month': 'December',
+            'year': 2026,
+        }, format='json')
+        self.assertEqual(pay_res.status_code, 201)
+        self.assertEqual(float(pay_res.data['base_salary']), 100000.0)
+        self.assertEqual(float(pay_res.data['deductions']['providentFund']), 12000.0)
+        self.assertEqual(float(pay_res.data['deductions']['esi']), 500.0)
+        self.assertEqual(float(pay_res.data['total_deductions']), 12500.0)
+        self.assertEqual(float(pay_res.data['net_pay']), 87500.0)
+
+    def test_industry_standard_employee_validation(self):
+        """Reject invalid phone, weak password, invalid role, invalid name, and unsafe avatar URL."""
+        base_payload = {
+            'name': 'Valid Name',
+            'email': 'valid.user@hrms.com',
+            'password': 'password123',
+            'job_title': 'Engineer',
+            'department': 'Engineering',
+            'role': 'employee',
+            'salary': 600000,
+            'phone': '+91 9876543210',
+            'location': 'Bengaluru',
+            'join_date': '2026-01-15',
+        }
+
+        # Invalid phone (letters)
+        bad_phone = dict(base_payload, phone='abcdefg')
+        self.assertEqual(self.client.post('/api/employees/', bad_phone, format='json').status_code, 400)
+
+        # Weak password (too short / numeric only)
+        bad_pass = dict(base_payload, password='12345678')
+        self.assertEqual(self.client.post('/api/employees/', bad_pass, format='json').status_code, 400)
+
+        # Invalid role
+        bad_role = dict(base_payload, role='superadmin')
+        self.assertEqual(self.client.post('/api/employees/', bad_role, format='json').status_code, 400)
+
+        # Invalid name with script/digits
+        bad_name = dict(base_payload, name='<script>alert(1)</script>')
+        self.assertEqual(self.client.post('/api/employees/', bad_name, format='json').status_code, 400)
+
+        # Unsafe avatar URL
+        bad_avatar = dict(base_payload, avatar='javascript:alert(1)')
+        self.assertEqual(self.client.post('/api/employees/', bad_avatar, format='json').status_code, 400)
+
+    def test_industry_standard_avatar_upload_validation(self):
+        """Reject unsupported file extensions on avatar upload."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        bad_file = SimpleUploadedFile('evil.html', b'<script>alert(1)</script>', content_type='text/html')
+        res = self.client.post('/api/employees/upload_avatar/', {'avatar': bad_file}, format='multipart')
+        self.assertEqual(res.status_code, 400)
+
+    def test_industry_standard_leave_attendance_payroll_announcement_validation(self):
+        """Reject invalid date ranges, future attendance, invalid payroll month, and short announcements."""
+        # Leave: end_date before start_date
+        lv_res = self.client.post('/api/leaves/', {
+            'id': 'LV-VAL-01',
+            'employee_id': self.employee.id,
+            'leave_type': 'Annual',
+            'start_date': '2026-11-25',
+            'end_date': '2026-11-20',
+            'days': 1,
+            'reason': 'Trip',
+        }, format='json')
+        self.assertEqual(lv_res.status_code, 400)
+
+        # Attendance: future date and invalid clock_in
+        att_res = self.client.post('/api/attendance/', {
+            'id': 'ATT-VAL-01',
+            'employee_id': self.employee.id,
+            'date': '2099-01-01',
+            'clock_in': '99:99',
+            'status': 'Present',
+        }, format='json')
+        self.assertEqual(att_res.status_code, 400)
+
+        # Payroll: invalid month and negative base_salary
+        pay_res = self.client.post('/api/payroll/', {
+            'employee_id': self.employee.id,
+            'month': 'Smarch',
+            'year': 2026,
+            'base_salary': -100,
+        }, format='json')
+        self.assertEqual(pay_res.status_code, 400)
+
+        # Announcement: whitespace-only title / too short
+        ann_res = self.client.post('/api/announcements/', {
+            'id': 'ANN-VAL-01',
+            'title': 'Hi',
+            'author': 'HR',
+            'content': 'Short',
+        }, format='json')
+        self.assertEqual(ann_res.status_code, 400)
+
+
 
 
 

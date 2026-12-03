@@ -116,6 +116,22 @@ class EmployeeViewSet(viewsets.ModelViewSet):
             'is_active': (new_status == 'Active')
         }, status=status.HTTP_200_OK)
 
+    @staticmethod
+    def _validate_avatar_file(file_obj):
+        allowed_exts = ('.jpg', '.jpeg', '.png', '.gif', '.webp')
+        allowed_mimes = ('image/jpeg', 'image/png', 'image/gif', 'image/webp')
+        max_size = 5 * 1024 * 1024  # 5 MB
+
+        ext = os.path.splitext(file_obj.name or '')[1].lower()
+        if ext not in allowed_exts:
+            return None, 'Unsupported image format. Allowed formats: JPG, JPEG, PNG, GIF, WEBP.'
+        content_type = (getattr(file_obj, 'content_type', '') or '').lower()
+        if content_type and content_type not in allowed_mimes:
+            return None, 'Invalid image MIME type. Allowed types: image/jpeg, image/png, image/gif, image/webp.'
+        if getattr(file_obj, 'size', 0) > max_size:
+            return None, 'Image file size must not exceed 5 MB.'
+        return ext, None
+
     @action(detail=False, methods=['post'], parser_classes=[MultiPartParser, FormParser])
     def upload_avatar(self, request):
         if not (request.user.role == 'hr' or request.user.is_hr_admin):
@@ -125,12 +141,13 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         if not file_obj:
             return Response({'error': 'No avatar file provided'}, status=status.HTTP_400_BAD_REQUEST)
 
+        ext, err = self._validate_avatar_file(file_obj)
+        if err:
+            return Response({'error': err}, status=status.HTTP_400_BAD_REQUEST)
+
         avatar_dir = os.path.join(settings.MEDIA_ROOT, 'avatars')
         os.makedirs(avatar_dir, exist_ok=True)
 
-        ext = os.path.splitext(file_obj.name)[1].lower()
-        if ext not in ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg']:
-            ext = '.png'
         filename = f"avatar_{int(time.time() * 1000)}{ext}"
         rel_path = os.path.join('avatars', filename)
         saved_path = default_storage.save(rel_path, file_obj)
@@ -148,12 +165,13 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         if not file_obj:
             return Response({'error': 'No avatar file provided'}, status=status.HTTP_400_BAD_REQUEST)
 
+        ext, err = self._validate_avatar_file(file_obj)
+        if err:
+            return Response({'error': err}, status=status.HTTP_400_BAD_REQUEST)
+
         avatar_dir = os.path.join(settings.MEDIA_ROOT, 'avatars')
         os.makedirs(avatar_dir, exist_ok=True)
 
-        ext = os.path.splitext(file_obj.name)[1].lower()
-        if ext not in ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg']:
-            ext = '.png'
         filename = f"emp_{employee.id}_{int(time.time())}{ext}"
         rel_path = os.path.join('avatars', filename)
         saved_path = default_storage.save(rel_path, file_obj)

@@ -17,6 +17,8 @@ class Employee(models.Model):
     phone = models.CharField(max_length=30, blank=True, null=True)
     location = models.CharField(max_length=100, blank=True, null=True)
     avatar = models.TextField(blank=True, null=True)
+    cv_image = models.TextField(blank=True, null=True)
+    bank_details_image = models.TextField(blank=True, null=True)
     status = models.CharField(max_length=20, default='Active')
     manager = models.CharField(max_length=100, blank=True, null=True)
     employment_type = models.CharField(max_length=20, default='Full-Time')
@@ -26,3 +28,30 @@ class Employee(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.id})"
+
+
+class Department(models.Model):
+    name = models.CharField(max_length=100, unique=True)
+    description = models.TextField(blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['name']
+
+    def __str__(self):
+        return self.name
+
+
+class JobTitle(models.Model):
+    department = models.ForeignKey(Department, on_delete=models.CASCADE, related_name='job_titles')
+    title = models.CharField(max_length=100)
+    has_reporting_manager = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ('department', 'title')
+        ordering = ['title']
+
+    def __str__(self):
+        return f"{self.title} ({self.department.name})"

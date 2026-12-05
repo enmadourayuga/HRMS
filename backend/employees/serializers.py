@@ -5,7 +5,7 @@ from django.core.validators import URLValidator
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 from rest_framework import serializers
-from .models import Employee
+from .models import Employee, Department, JobTitle
 from authentication.models import User
 from authentication.serializers import validate_password_strength
 
@@ -162,7 +162,8 @@ class EmployeeSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("Joining date cannot be more than 1 year in the future.")
         return value
 
-    def validate_avatar(self, value):
+    @staticmethod
+    def _validate_media_url(value, label):
         if not value:
             return value
         val = str(value).strip()
@@ -171,8 +172,17 @@ class EmployeeSerializer(serializers.ModelSerializer):
         try:
             _url_validator(val)
         except DjangoValidationError:
-            raise serializers.ValidationError("Avatar must be a valid http/https URL or uploaded media path.")
+            raise serializers.ValidationError(f"{label} must be a valid http/https URL or uploaded media path.")
         return val
+
+    def validate_avatar(self, value):
+        return self._validate_media_url(value, "Avatar")
+
+    def validate_cv_image(self, value):
+        return self._validate_media_url(value, "CV / Resume image")
+
+    def validate_bank_details_image(self, value):
+        return self._validate_media_url(value, "Bank details image")
 
     def validate(self, attrs):
         request = self.context.get('request')
@@ -306,4 +316,73 @@ class EmployeeSerializer(serializers.ModelSerializer):
             if updated_fields:
                 user.save(update_fields=list(set(updated_fields)))
         return instance
+
+
+class JobTitleSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = JobTitle
+        fields = ['id', 'department', 'title', 'has_reporting_manager', 'created_at']
+        read_only_fields = ['id', 'created_at']
+
+    def validate_title(self, value):
+        val = str(value or '').strip()
+        if not val:
+            raise serializers.ValidationError("Job title is required and cannot be blank.")
+        if len(val) < 2 or len(val) > 100:
+            raise serializers.ValidationError("Job title must be between 2 and 100 characters.")
+        return val
+
+    def validate(self, attrs):
+        department = attrs.get('department') or (self.instance.department if self.instance else None)
+        title = attrs.get('title') or (self.instance.title if self.instance else None)
+        if department and title:
+            qs = JobTitle.objects.filter(department=department, title__iexact=title)
+            if self.instance:
+                qs = qs.exclude(pk=self.instance.pk)
+            if qs.exists():
+                raise serializers.ValidationError({"title": f"Job title '{title}' already exists in {department.name}."})
+        return super().validate(attrs)
+
+    def update(self, instance, validated_data):
+        old_title = instance.title
+        old_dept_name = instance.department.name
+        updated = super().update(instance, validated_data)
+        if updated.title != old_title:
+            Employee.objects.filter(department=old_dept_name, job_title=old_title).update(job_title=updated.title)
+        return updated
+
+
+class DepartmentSerializer(serializers.ModelSerializer):
+    job_titles = JobTitleSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = Department
+        fields = ['id', 'name', 'description', 'job_titles', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def validate_name(self, value):
+        val = str(value or '').strip()
+        if not val:
+            raise serializers.ValidationError("Department name is required and cannot be blank.")
+        if len(val) < 2 or len(val) > 100:
+            raise serializers.ValidationError("Department name must be between 2 and 100 characters.")
+        qs = Department.objects.filter(name__iexact=val)
+        if self.instance:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("A department with this name already exists.")
+        return val
+
+    def validate_description(self, value):
+        val = str(value or '').strip()
+        if len(val) > 1000:
+            raise serializers.ValidationError("Description cannot exceed 1000 characters.")
+        return val
+
+    def update(self, instance, validated_data):
+        old_name = instance.name
+        updated = super().update(instance, validated_data)
+        if updated.name != old_name:
+            Employee.objects.filter(department=old_name).update(department=updated.name)
+        return updated
 

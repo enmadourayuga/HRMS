@@ -40,6 +40,8 @@ export default function LoginPage({
                   value={loginEmail}
                   onChange={e => setLoginEmail(e.target.value)}
                   required
+                  maxLength={254}
+                  autoComplete="email"
                   className="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-10 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
                   placeholder="name@company.com"
                 />
@@ -55,6 +57,8 @@ export default function LoginPage({
                   value={loginPassword}
                   onChange={e => setLoginPassword(e.target.value)}
                   required
+                  maxLength={128}
+                  autoComplete="current-password"
                   className="w-full bg-slate-800/80 border border-slate-700 rounded-xl px-10 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-transparent"
                   placeholder="••••••••"
                 />

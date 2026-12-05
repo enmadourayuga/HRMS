@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { API, tokenStorage } from './api';
 import useNotifications from './hooks/useNotifications';
+import { validateEmail, validateLoginPassword } from './utils/validation';
 
 // Pages
 import LoginPage from './pages/LoginPage';
@@ -10,6 +11,7 @@ import AttendancePage from './pages/AttendancePage';
 import LeavesPage from './pages/LeavesPage';
 import PayrollPage from './pages/PayrollPage';
 import BulletinsPage from './pages/BulletinsPage';
+import DepartmentsPage from './pages/DepartmentsPage';
 import ProfilePage from './pages/ProfilePage';
 
 // Common components
@@ -39,6 +41,7 @@ export default function App() {
   const [payroll, setPayroll] = useState([]);
   const [advanceSalaries, setAdvanceSalaries] = useState([]);
   const [announcements, setAnnouncements] = useState([]);
+  const [departmentsList, setDepartmentsList] = useState([]);
 
   // Modals state
   const [modalLeaveOpen, setModalLeaveOpen] = useState(false);
@@ -68,7 +71,7 @@ export default function App() {
     email: '',
     password: 'password123',
     job_title: '',
-    department: 'Engineering',
+    department: '',
     role: 'employee',
     salary: '',
     pf: '',
@@ -80,7 +83,13 @@ export default function App() {
     manager: '',
     avatar: '',
     avatarFile: null,
-    avatarPreview: ''
+    avatarPreview: '',
+    cv_image: '',
+    cvFile: null,
+    cvPreview: '',
+    bank_details_image: '',
+    bankDetailsFile: null,
+    bankDetailsPreview: ''
   });
 
   const [announcementForm, setAnnouncementForm] = useState({
@@ -112,13 +121,14 @@ export default function App() {
     if (!tokenStorage.getAccess()) return;
     try {
       setLoading(true);
-      const [empRes, attRes, leaveRes, payRes, advRes, annRes] = await Promise.all([
+      const [empRes, attRes, leaveRes, payRes, advRes, annRes, deptRes] = await Promise.all([
         API.getEmployees().catch(() => []),
         API.getAttendance().catch(() => []),
         API.getLeaves().catch(() => []),
         API.getPayroll().catch(() => []),
         API.getAdvanceSalaries().catch(() => []),
         API.getAnnouncements().catch(() => []),
+        API.getDepartments().catch(() => []),
       ]);
 
       setEmployees(empRes);
@@ -127,6 +137,7 @@ export default function App() {
       setPayroll(payRes);
       setAdvanceSalaries(advRes);
       setAnnouncements(annRes);
+      setDepartmentsList(deptRes);
 
       // Find current user's employee profile
       const currentUser = tokenStorage.getUser();
@@ -154,8 +165,14 @@ export default function App() {
   // Login action
   const handleLogin = async (e, directEmail = null, directPass = null) => {
     if (e) e.preventDefault();
-    const emailToUse = directEmail || loginEmail;
-    const passToUse = directPass || loginPassword;
+    const emailToUse = String(directEmail ?? loginEmail).trim().toLowerCase();
+    const passToUse = directPass ?? loginPassword;
+
+    const validationErr = validateEmail(emailToUse) || validateLoginPassword(passToUse);
+    if (validationErr) {
+      addToast(validationErr, 'error');
+      return;
+    }
 
     try {
       setLoginLoading(true);
@@ -402,6 +419,28 @@ export default function App() {
         avatarUrl = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=6366f1&color=fff`;
       }
 
+      let cvImageUrl = employeeForm.cv_image || null;
+      if (employeeForm.cvFile) {
+        try {
+          const uploadRes = await API.uploadEmployeeDocument(employeeForm.cvFile, 'cv');
+          cvImageUrl = uploadRes.url;
+        } catch (uploadErr) {
+          addToast(uploadErr.message || 'Failed to upload CV / Resume image.', 'error');
+          return;
+        }
+      }
+
+      let bankDetailsImageUrl = employeeForm.bank_details_image || null;
+      if (employeeForm.bankDetailsFile) {
+        try {
+          const uploadRes = await API.uploadEmployeeDocument(employeeForm.bankDetailsFile, 'bank_details');
+          bankDetailsImageUrl = uploadRes.url;
+        } catch (uploadErr) {
+          addToast(uploadErr.message || 'Failed to upload bank details image.', 'error');
+          return;
+        }
+      }
+
       // Compute next numeric EMP ID safely to prevent collisions
       const maxId = employees.reduce((max, emp) => {
         const match = emp.id?.match(/EMP-(\d+)/);
@@ -435,6 +474,8 @@ export default function App() {
         phone,
         location,
         avatar: avatarUrl,
+        cv_image: cvImageUrl,
+        bank_details_image: bankDetailsImageUrl,
         status: 'Active',
         employment_type,
         join_date,
@@ -449,7 +490,7 @@ export default function App() {
         email: '',
         password: 'password123',
         job_title: '',
-        department: 'Engineering',
+        department: departmentsList[0]?.name || '',
         role: 'employee',
         salary: '',
         pf: '',
@@ -461,7 +502,13 @@ export default function App() {
         manager: '',
         avatar: '',
         avatarFile: null,
-        avatarPreview: ''
+        avatarPreview: '',
+        cv_image: '',
+        cvFile: null,
+        cvPreview: '',
+        bank_details_image: '',
+        bankDetailsFile: null,
+        bankDetailsPreview: ''
       });
       refreshData();
     } catch (err) {
@@ -561,9 +608,12 @@ export default function App() {
 
   // Unique departments
   const departments = useMemo(() => {
-    const set = new Set(employees.map(e => e.department).filter(Boolean));
+    const set = new Set([
+      ...departmentsList.map(d => d.name).filter(Boolean),
+      ...employees.map(e => e.department).filter(Boolean)
+    ]);
     return ['All', ...Array.from(set)];
-  }, [employees]);
+  }, [departmentsList, employees]);
 
   // Filtered leaves
   const filteredLeaves = useMemo(() => {
@@ -683,6 +733,16 @@ export default function App() {
             />
           )}
 
+          {activeTab === 'departments' && (
+            <DepartmentsPage
+              isHR={isHR}
+              departments={departmentsList}
+              employees={employees}
+              onRefresh={refreshData}
+              addToast={addToast}
+            />
+          )}
+
           {activeTab === 'attendance' && (
             <AttendancePage
               isHR={isHR}
@@ -753,6 +813,8 @@ export default function App() {
         onSubmit={handleAddEmployee}
         currentUser={user}
         isHRAdmin={Boolean(user?.is_hr_admin)}
+        departmentsList={departmentsList}
+        employees={employees}
       />
 
       {isHR && modalEditEmployeeOpen && selectedEmployeeForEdit && (
@@ -765,6 +827,8 @@ export default function App() {
           }}
           employee={selectedEmployeeForEdit}
           onSave={handleEmployeeEdited}
+          departmentsList={departmentsList}
+          employees={employees}
         />
       )}
 

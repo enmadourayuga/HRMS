@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { downloadPayslip } from '../../utils/payslipDownload';
 import PrintablePayslip from './PrintablePayslip';
+import { validateNonNegativeNumber, MAX_MONEY_AMOUNT } from '../../utils/validation';
 
 export default function PayslipModal({
   selectedPayslip,
@@ -13,6 +14,7 @@ export default function PayslipModal({
 }) {
   const [isEditing, setIsEditing] = useState(initialEditMode);
   const [saving, setSaving] = useState(false);
+  const [localError, setLocalError] = useState('');
   const [showDeductionBreakdown, setShowDeductionBreakdown] = useState(false);
   const [baseSalary, setBaseSalary] = useState(0);
   const [attendanceDeduction, setAttendanceDeduction] = useState(0);
@@ -25,6 +27,7 @@ export default function PayslipModal({
   useEffect(() => {
     if (!selectedPayslip) return;
     setIsEditing(Boolean(initialEditMode && isHR));
+    setLocalError('');
     setShowDeductionBreakdown(false);
     const ded = selectedPayslip.deductions || {};
     const lop = ded.attendanceDeduction !== undefined
@@ -67,16 +70,17 @@ export default function PayslipModal({
 
   const handleSave = async (andApprove) => {
     if (!onSave) return;
-    const numericFields = [
-      baseSalary,
-      attendanceDeduction,
-      incomeTax,
-      providentFund,
-      esi,
-      healthInsurance,
-      advanceSalary
-    ];
-    if (numericFields.some(v => Number.isNaN(Number(v)) || Number(v) < 0)) {
+    setLocalError('');
+    const err =
+      validateNonNegativeNumber(baseSalary, 'Base salary', MAX_MONEY_AMOUNT, false) ||
+      validateNonNegativeNumber(attendanceDeduction, 'Attendance / LOP deduction', MAX_MONEY_AMOUNT, false) ||
+      validateNonNegativeNumber(incomeTax, 'Income Tax / TDS', MAX_MONEY_AMOUNT, false) ||
+      validateNonNegativeNumber(providentFund, 'Provident Fund / PF', MAX_MONEY_AMOUNT, false) ||
+      validateNonNegativeNumber(esi, 'ESI', MAX_MONEY_AMOUNT, false) ||
+      validateNonNegativeNumber(healthInsurance, 'Health Insurance', MAX_MONEY_AMOUNT, false) ||
+      validateNonNegativeNumber(advanceSalary, 'Advance Salary Deduction', MAX_MONEY_AMOUNT, false);
+    if (err) {
+      setLocalError(err);
       return;
     }
     setSaving(true);
@@ -193,14 +197,26 @@ export default function PayslipModal({
                   Edit Compensation & Deductions
                 </div>
 
+                {localError && (
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                    <i className="fa-solid fa-circle-exclamation shrink-0"></i>
+                    <span>{localError}</span>
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">Base Salary (₹)</label>
                     <input
                       type="number"
                       min="0"
+                      max={MAX_MONEY_AMOUNT}
+                      step="0.01"
                       value={baseSalary}
-                      onChange={(e) => setBaseSalary(Math.max(0, Number(e.target.value)))}
+                      onChange={(e) => {
+                        setLocalError('');
+                        setBaseSalary(e.target.value);
+                      }}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
@@ -211,8 +227,13 @@ export default function PayslipModal({
                     <input
                       type="number"
                       min="0"
+                      max={MAX_MONEY_AMOUNT}
+                      step="0.01"
                       value={attendanceDeduction}
-                      onChange={(e) => setAttendanceDeduction(Math.max(0, Number(e.target.value)))}
+                      onChange={(e) => {
+                        setLocalError('');
+                        setAttendanceDeduction(e.target.value);
+                      }}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
@@ -221,8 +242,13 @@ export default function PayslipModal({
                     <input
                       type="number"
                       min="0"
+                      max={MAX_MONEY_AMOUNT}
+                      step="0.01"
                       value={incomeTax}
-                      onChange={(e) => setIncomeTax(Math.max(0, Number(e.target.value)))}
+                      onChange={(e) => {
+                        setLocalError('');
+                        setIncomeTax(e.target.value);
+                      }}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
@@ -231,8 +257,13 @@ export default function PayslipModal({
                     <input
                       type="number"
                       min="0"
+                      max={MAX_MONEY_AMOUNT}
+                      step="0.01"
                       value={providentFund}
-                      onChange={(e) => setProvidentFund(Math.max(0, Number(e.target.value)))}
+                      onChange={(e) => {
+                        setLocalError('');
+                        setProvidentFund(e.target.value);
+                      }}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
@@ -241,8 +272,13 @@ export default function PayslipModal({
                     <input
                       type="number"
                       min="0"
+                      max={MAX_MONEY_AMOUNT}
+                      step="0.01"
                       value={esi}
-                      onChange={(e) => setEsi(Math.max(0, Number(e.target.value)))}
+                      onChange={(e) => {
+                        setLocalError('');
+                        setEsi(e.target.value);
+                      }}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
@@ -251,8 +287,13 @@ export default function PayslipModal({
                     <input
                       type="number"
                       min="0"
+                      max={MAX_MONEY_AMOUNT}
+                      step="0.01"
                       value={healthInsurance}
-                      onChange={(e) => setHealthInsurance(Math.max(0, Number(e.target.value)))}
+                      onChange={(e) => {
+                        setLocalError('');
+                        setHealthInsurance(e.target.value);
+                      }}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>
@@ -261,8 +302,13 @@ export default function PayslipModal({
                     <input
                       type="number"
                       min="0"
+                      max={MAX_MONEY_AMOUNT}
+                      step="0.01"
                       value={advanceSalary}
-                      onChange={(e) => setAdvanceSalary(Math.max(0, Number(e.target.value)))}
+                      onChange={(e) => {
+                        setLocalError('');
+                        setAdvanceSalary(e.target.value);
+                      }}
                       className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
                     />
                   </div>

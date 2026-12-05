@@ -31,10 +31,12 @@ export default function PayrollPage({
   const [month, setMonth] = useState(MONTHS[new Date().getMonth()]);
   const [year, setYear] = useState(new Date().getFullYear());
   const [generating, setGenerating] = useState(false);
+  const [generateError, setGenerateError] = useState('');
 
   const [showAdvanceForm, setShowAdvanceForm] = useState(false);
   const [advanceReason, setAdvanceReason] = useState('');
   const [submittingAdvance, setSubmittingAdvance] = useState(false);
+  const [advanceError, setAdvanceError] = useState('');
 
   const now = new Date();
   const nextMonthIndex = (now.getMonth() + 1) % 12;
@@ -76,8 +78,12 @@ export default function PayrollPage({
   const handleRequestAdvance = async (e) => {
     e.preventDefault();
     if (!onRequestAdvanceSalary || hasActiveAdvance) return;
+    setAdvanceError('');
     const trimmedReason = advanceReason.trim();
-    if (trimmedReason.length > 1000) return;
+    if (trimmedReason.length > 1000) {
+      setAdvanceError('Reason cannot exceed 1000 characters.');
+      return;
+    }
     setSubmittingAdvance(true);
     try {
       await onRequestAdvanceSalary({ reason: trimmedReason });
@@ -91,8 +97,12 @@ export default function PayrollPage({
   const handleGenerate = async (e) => {
     e.preventDefault();
     if (!selectedEmp || !onGeneratePayslip) return;
+    setGenerateError('');
     const yearNum = Number(year);
-    if (Number.isNaN(yearNum) || yearNum < 2000 || yearNum > 2100) return;
+    if (year === '' || Number.isNaN(yearNum) || !Number.isInteger(yearNum) || yearNum < 2000 || yearNum > 2100) {
+      setGenerateError('Year must be a whole number between 2000 and 2100.');
+      return;
+    }
     setGenerating(true);
     try {
       await onGeneratePayslip({
@@ -171,12 +181,23 @@ export default function PayrollPage({
             <label className="block font-semibold text-slate-700 mb-1">Reason (Optional)</label>
             <textarea
               rows="2"
+              maxLength={1000}
               value={advanceReason}
-              onChange={e => setAdvanceReason(e.target.value)}
+              onChange={e => {
+                setAdvanceError('');
+                setAdvanceReason(e.target.value);
+              }}
               placeholder="Briefly explain the reason for requesting an advance salary..."
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
+
+          {advanceError && (
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium flex items-center gap-2">
+              <i className="fa-solid fa-circle-exclamation shrink-0"></i>
+              <span>{advanceError}</span>
+            </div>
+          )}
 
           {hasActiveAdvance && (
             <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-medium">
@@ -242,14 +263,25 @@ export default function PayrollPage({
               <label className="block font-semibold text-slate-700 mb-1">Year</label>
               <input
                 type="number"
-                min="2020"
+                required
+                min="2000"
                 max="2100"
+                step="1"
                 value={year}
-                onChange={e => setYear(e.target.value)}
+                onChange={e => {
+                  setGenerateError('');
+                  setYear(e.target.value);
+                }}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
           </div>
+          {generateError && (
+            <div className="p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-medium flex items-center gap-2">
+              <i className="fa-solid fa-circle-exclamation shrink-0"></i>
+              <span>{generateError}</span>
+            </div>
+          )}
           {selectedEmp && (
             <div className={`grid grid-cols-2 ${previewAdvance > 0 ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200/80`}>
               <div>

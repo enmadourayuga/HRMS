@@ -5,7 +5,11 @@ import {
   validateEmail,
   validatePhone,
   validateTextRange,
-  validateImageFile
+  validateImageFile,
+  validatePositiveNumber,
+  validateNonNegativeNumber,
+  MAX_ANNUAL_SALARY,
+  MAX_MONEY_AMOUNT
 } from '../../utils/validation';
 
 const PRESET_AVATARS = [
@@ -21,14 +25,16 @@ export default function EditEmployeeModal({
   isOpen,
   onClose,
   employee,
-  onSave
+  onSave,
+  departmentsList = [],
+  employees = []
 }) {
   const fileInputRef = useRef(null);
   const [formData, setFormData] = useState(() => ({
     name: employee?.name || '',
     email: employee?.email || '',
     job_title: employee?.job_title || '',
-    department: employee?.department || 'Engineering',
+    department: employee?.department || '',
     role: employee?.role || 'employee',
     salary: employee?.salary || 0,
     pf: employee?.pf ?? 0,
@@ -45,6 +51,14 @@ export default function EditEmployeeModal({
   const [selectedFile, setSelectedFile] = useState(null);
   const [loading, setLoading] = useState(false);
   const [localError, setLocalError] = useState('');
+
+  const selectedDeptObj = departmentsList.find(d => d.name === formData.department);
+  const availableJobTitles = selectedDeptObj?.job_titles || [];
+  const selectedJobTitleObj = availableJobTitles.find(jt => jt.title === formData.job_title);
+  const requiresReportingManager = Boolean(selectedJobTitleObj?.has_reporting_manager);
+  const hasDeptInList = departmentsList.some(d => d.name === formData.department);
+  const hasJobTitleInList = availableJobTitles.some(jt => jt.title === formData.job_title);
+  const managerCandidates = employees.filter(emp => emp.id !== employee?.id);
 
   if (!isOpen || !employee) return null;
 
@@ -86,21 +100,12 @@ export default function EditEmployeeModal({
       validateTextRange(formData.job_title, 'Job title', 2, 100) ||
       validateTextRange(formData.department, 'Department', 2, 100) ||
       validatePhone(formData.phone) ||
-      validateTextRange(formData.location, 'Location', 2, 100);
+      validateTextRange(formData.location, 'Location', 2, 100) ||
+      validatePositiveNumber(formData.salary, 'Annual salary', MAX_ANNUAL_SALARY) ||
+      validateNonNegativeNumber(formData.pf, 'PF', MAX_MONEY_AMOUNT, true) ||
+      validateNonNegativeNumber(formData.esi, 'ESI', MAX_MONEY_AMOUNT, true);
     if (err) {
       setLocalError(err);
-      return;
-    }
-
-    const salaryVal = Number(formData.salary);
-    if (!formData.salary || Number.isNaN(salaryVal) || salaryVal <= 0 || salaryVal > 1000000000) {
-      setLocalError('Annual salary must be a positive number between 1 and 1,000,000,000.');
-      return;
-    }
-    const pfVal = formData.pf === '' || formData.pf === undefined ? 0 : Number(formData.pf);
-    const esiVal = formData.esi === '' || formData.esi === undefined ? 0 : Number(formData.esi);
-    if (Number.isNaN(pfVal) || pfVal < 0 || Number.isNaN(esiVal) || esiVal < 0) {
-      setLocalError('PF and ESI must be valid non-negative numbers.');
       return;
     }
 
@@ -133,7 +138,7 @@ export default function EditEmployeeModal({
         location: formData.location.trim(),
         status: formData.status,
         employment_type: formData.employment_type,
-        manager: formData.manager?.trim() || '',
+        manager: requiresReportingManager ? (formData.manager?.trim() || '') : '',
         avatar: finalAvatar
       };
 
@@ -252,8 +257,13 @@ export default function EditEmployeeModal({
               <input
                 type="text"
                 required
+                minLength={2}
+                maxLength={100}
                 value={formData.name}
-                onChange={e => setFormData({ ...formData, name: e.target.value })}
+                onChange={e => {
+                  setLocalError('');
+                  setFormData({ ...formData, name: e.target.value });
+                }}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
@@ -262,8 +272,12 @@ export default function EditEmployeeModal({
               <input
                 type="email"
                 required
+                maxLength={254}
                 value={formData.email}
-                onChange={e => setFormData({ ...formData, email: e.target.value })}
+                onChange={e => {
+                  setLocalError('');
+                  setFormData({ ...formData, email: e.target.value });
+                }}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
@@ -271,30 +285,55 @@ export default function EditEmployeeModal({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Job Title</label>
-              <input
-                type="text"
-                required
-                value={formData.job_title}
-                onChange={e => setFormData({ ...formData, job_title: e.target.value })}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-            <div>
               <label className="block font-semibold text-slate-700 mb-1">Department</label>
               <select
+                required
                 value={formData.department}
-                onChange={e => setFormData({ ...formData, department: e.target.value })}
+                onChange={e => {
+                  setLocalError('');
+                  setFormData({
+                    ...formData,
+                    department: e.target.value,
+                    job_title: '',
+                    manager: ''
+                  });
+                }}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
-                <option value="Engineering">Engineering</option>
-                <option value="Product">Product</option>
-                <option value="Design">Design</option>
-                <option value="Human Resources">Human Resources</option>
-                <option value="Marketing">Marketing</option>
-                <option value="Sales">Sales</option>
-                <option value="Operations">Operations</option>
-                <option value="Finance">Finance</option>
+                <option value="">Select Department</option>
+                {formData.department && !hasDeptInList && (
+                  <option value={formData.department}>{formData.department}</option>
+                )}
+                {departmentsList.map(dept => (
+                  <option key={dept.id} value={dept.name}>{dept.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">Job Title</label>
+              <select
+                required
+                disabled={!formData.department || (availableJobTitles.length === 0 && !formData.job_title)}
+                value={formData.job_title}
+                onChange={e => {
+                  const title = e.target.value;
+                  const jt = availableJobTitles.find(item => item.title === title);
+                  setLocalError('');
+                  setFormData({
+                    ...formData,
+                    job_title: title,
+                    manager: jt?.has_reporting_manager ? formData.manager : ''
+                  });
+                }}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-400"
+              >
+                <option value="">Select Job Title</option>
+                {formData.job_title && !hasJobTitleInList && (
+                  <option value={formData.job_title}>{formData.job_title}</option>
+                )}
+                {availableJobTitles.map(jt => (
+                  <option key={jt.id} value={jt.title}>{jt.title}</option>
+                ))}
               </select>
             </div>
           </div>
@@ -305,8 +344,11 @@ export default function EditEmployeeModal({
               <input
                 type="number"
                 required
+                min="1"
+                max={MAX_ANNUAL_SALARY}
                 value={formData.salary}
                 onChange={e => {
+                  setLocalError('');
                   const newSalary = e.target.value;
                   const numSalary = Number(newSalary);
                   const calculatedPf = !isNaN(numSalary) && numSalary > 0
@@ -320,9 +362,14 @@ export default function EditEmployeeModal({
             <div>
               <label className="block font-semibold text-slate-700 mb-1">Phone</label>
               <input
-                type="text"
+                type="tel"
+                required
+                maxLength={25}
                 value={formData.phone}
-                onChange={e => setFormData({ ...formData, phone: e.target.value })}
+                onChange={e => {
+                  setLocalError('');
+                  setFormData({ ...formData, phone: e.target.value });
+                }}
                 placeholder="+91 98765 43210"
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
@@ -346,9 +393,13 @@ export default function EditEmployeeModal({
               <input
                 type="number"
                 min="0"
+                max={MAX_MONEY_AMOUNT}
                 step="any"
                 value={formData.esi}
-                onChange={e => setFormData({ ...formData, esi: e.target.value })}
+                onChange={e => {
+                  setLocalError('');
+                  setFormData({ ...formData, esi: e.target.value });
+                }}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
@@ -359,8 +410,14 @@ export default function EditEmployeeModal({
               <label className="block font-semibold text-slate-700 mb-1">Location</label>
               <input
                 type="text"
+                required
+                minLength={2}
+                maxLength={100}
                 value={formData.location}
-                onChange={e => setFormData({ ...formData, location: e.target.value })}
+                onChange={e => {
+                  setLocalError('');
+                  setFormData({ ...formData, location: e.target.value });
+                }}
                 placeholder="Bengaluru (HQ)"
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
@@ -391,6 +448,26 @@ export default function EditEmployeeModal({
               </select>
             </div>
           </div>
+
+          {requiresReportingManager && (
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Reporting Manager <span className="text-slate-400 font-normal text-[10px]">(Optional)</span>
+              </label>
+              <select
+                value={formData.manager || ''}
+                onChange={e => setFormData({ ...formData, manager: e.target.value })}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              >
+                <option value="">Select Reporting Manager</option>
+                {managerCandidates.map(emp => (
+                  <option key={emp.id} value={emp.name}>
+                    {emp.name} ({emp.job_title} • {emp.id})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
             <button

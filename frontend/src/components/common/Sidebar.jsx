@@ -44,6 +44,14 @@ export default function Sidebar({
                   <i className="fa-solid fa-users w-4"></i> Employee Directory
                 </button>
                 <button
+                  onClick={() => setActiveTab('departments')}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                    activeTab === 'departments' ? 'bg-indigo-50 text-indigo-600' : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <i className="fa-solid fa-sitemap w-4"></i> Departments
+                </button>
+                <button
                   onClick={() => setActiveTab('attendance')}
                   className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all ${
                     activeTab === 'attendance' ? 'bg-indigo-50 text-indigo-600' : 'text-slate-600 hover:bg-slate-50'
@@ -139,6 +147,14 @@ export default function Sidebar({
                   }`}
                 >
                   <i className="fa-solid fa-address-book w-4"></i> Team Directory
+                </button>
+                <button
+                  onClick={() => setActiveTab('departments')}
+                  className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                    activeTab === 'departments' ? 'bg-emerald-50 text-emerald-600' : 'text-slate-600 hover:bg-slate-50'
+                  }`}
+                >
+                  <i className="fa-solid fa-sitemap w-4"></i> Departments
                 </button>
                 <button
                   onClick={() => setActiveTab('announcements')}

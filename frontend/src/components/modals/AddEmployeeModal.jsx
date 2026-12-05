@@ -6,7 +6,13 @@ import {
   validatePhone,
   validateTextRange,
   validateJoinDate,
-  validateImageFile
+  validateImageFile,
+  validateImageFileSignature,
+  validateOptionalName,
+  validatePositiveNumber,
+  validateNonNegativeNumber,
+  MAX_ANNUAL_SALARY,
+  MAX_MONEY_AMOUNT
 } from '../../utils/validation';
 
 const PRESET_AVATARS = [
@@ -26,13 +32,22 @@ export default function AddEmployeeModal({
   onSubmit,
   loading = false,
   currentUser = null,
-  isHRAdmin = false
+  isHRAdmin = false,
+  departmentsList = [],
+  employees = []
 }) {
   const fileInputRef = useRef(null);
+  const cvInputRef = useRef(null);
+  const bankDetailsInputRef = useRef(null);
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState('');
 
   const hasHRAdminPrivilege = Boolean(isHRAdmin || currentUser?.is_hr_admin);
+
+  const selectedDeptObj = departmentsList.find(d => d.name === employeeForm.department);
+  const availableJobTitles = selectedDeptObj?.job_titles || [];
+  const selectedJobTitleObj = availableJobTitles.find(jt => jt.title === employeeForm.job_title);
+  const requiresReportingManager = Boolean(selectedJobTitleObj?.has_reporting_manager);
 
   if (!isOpen) return null;
 
@@ -74,6 +89,39 @@ export default function AddEmployeeModal({
     }));
   };
 
+  const handleDocumentChange = async (e, { fileKey, previewKey, urlKey, label }) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const fileErr = await validateImageFileSignature(file, label);
+    if (fileErr) {
+      setLocalError(fileErr);
+      e.target.value = '';
+      return;
+    }
+
+    setLocalError('');
+    const previewUrl = URL.createObjectURL(file);
+    setEmployeeForm(prev => ({
+      ...prev,
+      [fileKey]: file,
+      [previewKey]: previewUrl,
+      [urlKey]: ''
+    }));
+  };
+
+  const handleRemoveDocument = ({ fileKey, previewKey, urlKey, inputRef }) => {
+    if (inputRef?.current) {
+      inputRef.current.value = '';
+    }
+    setEmployeeForm(prev => ({
+      ...prev,
+      [fileKey]: null,
+      [previewKey]: '',
+      [urlKey]: ''
+    }));
+  };
+
   const handleFormSubmit = (e) => {
     e.preventDefault();
     setLocalError('');
@@ -83,34 +131,24 @@ export default function AddEmployeeModal({
       validateEmail(employeeForm.email) ||
       validatePassword(employeeForm.password) ||
       validateTextRange(employeeForm.job_title, 'Job title', 2, 100) ||
-      validateTextRange(employeeForm.department, 'Department', 2, 100);
+      validateTextRange(employeeForm.department, 'Department', 2, 100) ||
+      validatePositiveNumber(employeeForm.salary, 'Annual salary', MAX_ANNUAL_SALARY) ||
+      validateNonNegativeNumber(employeeForm.pf, 'PF', MAX_MONEY_AMOUNT, true) ||
+      validateNonNegativeNumber(employeeForm.esi, 'ESI', MAX_MONEY_AMOUNT, true) ||
+      validatePhone(employeeForm.phone) ||
+      validateTextRange(employeeForm.location, 'Work location', 2, 100) ||
+      validateJoinDate(employeeForm.join_date) ||
+      validateOptionalName(employeeForm.manager, 'Reporting manager', 100);
     if (err) {
       setLocalError(err);
       return;
     }
 
-    const salaryVal = Number(employeeForm.salary);
-    if (!employeeForm.salary || Number.isNaN(salaryVal) || salaryVal <= 0 || salaryVal > 1000000000) {
-      setLocalError('Annual salary must be a positive number between 1 and 1,000,000,000.');
-      return;
-    }
-    const pfVal = employeeForm.pf === '' || employeeForm.pf === undefined ? 0 : Number(employeeForm.pf);
-    if (Number.isNaN(pfVal) || pfVal < 0) {
-      setLocalError('PF must be a valid non-negative number.');
-      return;
-    }
-    const esiVal = employeeForm.esi === '' || employeeForm.esi === undefined ? 0 : Number(employeeForm.esi);
-    if (Number.isNaN(esiVal) || esiVal < 0) {
-      setLocalError('ESI must be a valid non-negative number.');
-      return;
-    }
-
-    const detailErr =
-      validatePhone(employeeForm.phone) ||
-      validateTextRange(employeeForm.location, 'Work location', 2, 100) ||
-      validateJoinDate(employeeForm.join_date);
-    if (detailErr) {
-      setLocalError(detailErr);
+    const docErr =
+      validateImageFile(employeeForm.cvFile, 'CV / Resume image') ||
+      validateImageFile(employeeForm.bankDetailsFile, 'Bank details image');
+    if (docErr) {
+      setLocalError(docErr);
       return;
     }
 
@@ -238,6 +276,8 @@ export default function AddEmployeeModal({
               <input
                 type="text"
                 required
+                minLength={2}
+                maxLength={100}
                 value={employeeForm.name}
                 onChange={e => {
                   setLocalError('');
@@ -290,6 +330,7 @@ export default function AddEmployeeModal({
                 <input
                   type="email"
                   required
+                  maxLength={254}
                   value={employeeForm.email}
                   onChange={e => {
                     setLocalError('');
@@ -337,41 +378,68 @@ export default function AddEmployeeModal({
             </p>
           </div>
 
-          {/* Section: Job & Department */}
+          {/* Section: Department & Job Title */}
           <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Job Title <span className="text-rose-500">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={employeeForm.job_title}
-                onChange={e => {
-                  setLocalError('');
-                  setEmployeeForm({ ...employeeForm, job_title: e.target.value });
-                }}
-                placeholder="Software Engineer"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
                 Department <span className="text-rose-500">*</span>
               </label>
               <select
+                required
                 value={employeeForm.department}
-                onChange={e => setEmployeeForm({ ...employeeForm, department: e.target.value })}
+                onChange={e => {
+                  setLocalError('');
+                  setEmployeeForm({
+                    ...employeeForm,
+                    department: e.target.value,
+                    job_title: '',
+                    manager: ''
+                  });
+                }}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
-                <option value="Engineering">Engineering</option>
-                <option value="Product">Product</option>
-                <option value="Design">Design</option>
-                <option value="Human Resources">Human Resources</option>
-                <option value="Marketing">Marketing</option>
-                <option value="Sales">Sales</option>
-                <option value="Operations">Operations</option>
-                <option value="Finance">Finance</option>
+                <option value="">
+                  {departmentsList.length === 0 ? 'No departments available (create in Departments)' : 'Select Department'}
+                </option>
+                {departmentsList.map(dept => (
+                  <option key={dept.id} value={dept.name}>
+                    {dept.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Job Title <span className="text-rose-500">*</span>
+              </label>
+              <select
+                required
+                disabled={!employeeForm.department || availableJobTitles.length === 0}
+                value={employeeForm.job_title}
+                onChange={e => {
+                  const title = e.target.value;
+                  const jt = availableJobTitles.find(item => item.title === title);
+                  setLocalError('');
+                  setEmployeeForm({
+                    ...employeeForm,
+                    job_title: title,
+                    manager: jt?.has_reporting_manager ? employeeForm.manager : ''
+                  });
+                }}
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-100 disabled:text-slate-400"
+              >
+                <option value="">
+                  {!employeeForm.department
+                    ? 'Select department first'
+                    : availableJobTitles.length === 0
+                      ? 'No job titles in this department'
+                      : 'Select Job Title'}
+                </option>
+                {availableJobTitles.map(jt => (
+                  <option key={jt.id} value={jt.title}>
+                    {jt.title}
+                  </option>
+                ))}
               </select>
             </div>
           </div>
@@ -386,6 +454,7 @@ export default function AddEmployeeModal({
                 type="number"
                 required
                 min="1"
+                max={MAX_ANNUAL_SALARY}
                 placeholder="e.g. 1200000"
                 value={employeeForm.salary}
                 onChange={e => {
@@ -407,6 +476,7 @@ export default function AddEmployeeModal({
               <input
                 type="tel"
                 required
+                maxLength={25}
                 value={employeeForm.phone}
                 onChange={e => {
                   setLocalError('');
@@ -441,6 +511,7 @@ export default function AddEmployeeModal({
               <input
                 type="number"
                 min="0"
+                max={MAX_MONEY_AMOUNT}
                 step="any"
                 placeholder="e.g. 500"
                 value={employeeForm.esi ?? ''}
@@ -462,6 +533,8 @@ export default function AddEmployeeModal({
               <input
                 type="text"
                 required
+                minLength={2}
+                maxLength={100}
                 value={employeeForm.location}
                 onChange={e => {
                   setLocalError('');
@@ -478,6 +551,7 @@ export default function AddEmployeeModal({
               <input
                 type="date"
                 required
+                min="1950-01-01"
                 value={employeeForm.join_date}
                 onChange={e => {
                   setLocalError('');
@@ -489,7 +563,7 @@ export default function AddEmployeeModal({
           </div>
 
           {/* Section: Employment Type & Reporting Manager */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className={`grid ${requiresReportingManager ? 'grid-cols-2' : 'grid-cols-1'} gap-3`}>
             <div>
               <label className="block font-semibold text-slate-700 mb-1">
                 Employment Type <span className="text-rose-500">*</span>
@@ -505,17 +579,125 @@ export default function AddEmployeeModal({
                 <option value="Intern">Intern</option>
               </select>
             </div>
-            <div>
-              <label className="block font-semibold text-slate-700 mb-1">
-                Reporting Manager <span className="text-slate-400 font-normal text-[10px]">(Optional)</span>
+            {requiresReportingManager && (
+              <div>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Reporting Manager <span className="text-slate-400 font-normal text-[10px]">(Optional)</span>
+                </label>
+                <select
+                  value={employeeForm.manager || ''}
+                  onChange={e => setEmployeeForm({ ...employeeForm, manager: e.target.value })}
+                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                >
+                  <option value="">Select Reporting Manager</option>
+                  {employees.map(emp => (
+                    <option key={emp.id} value={emp.name}>
+                      {emp.name} ({emp.job_title} • {emp.id})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+          </div>
+
+          {/* Section: Employee Documents (CV/Resume & Bank Details as Images) */}
+          <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <label className="block font-bold text-slate-700">
+                Employee Documents <span className="text-slate-400 font-normal text-[10px]">(Optional • Image format: JPG, PNG, GIF, WEBP, max 5 MB)</span>
               </label>
-              <input
-                type="text"
-                value={employeeForm.manager || ''}
-                onChange={e => setEmployeeForm({ ...employeeForm, manager: e.target.value })}
-                placeholder="e.g. Elena Rostova"
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {[
+                {
+                  title: 'CV / Resume',
+                  label: 'CV / Resume image',
+                  icon: 'fa-file-image',
+                  inputRef: cvInputRef,
+                  fileKey: 'cvFile',
+                  previewKey: 'cvPreview',
+                  urlKey: 'cv_image'
+                },
+                {
+                  title: 'Bank Details',
+                  label: 'Bank details image',
+                  icon: 'fa-building-columns',
+                  inputRef: bankDetailsInputRef,
+                  fileKey: 'bankDetailsFile',
+                  previewKey: 'bankDetailsPreview',
+                  urlKey: 'bank_details_image'
+                }
+              ].map((doc) => {
+                const file = employeeForm[doc.fileKey];
+                const preview = employeeForm[doc.previewKey] || employeeForm[doc.urlKey];
+                return (
+                  <div
+                    key={doc.fileKey}
+                    className="p-3 rounded-xl bg-white border border-slate-200 flex flex-col gap-2"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-slate-700 flex items-center gap-1.5">
+                        <i className={`fa-solid ${doc.icon} text-indigo-500`}></i>
+                        {doc.title}
+                      </span>
+                      {(file || preview) && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveDocument(doc)}
+                          className="text-rose-600 hover:bg-rose-50 px-1.5 py-0.5 rounded-md text-[11px] font-semibold transition-colors"
+                          title={`Remove ${doc.title}`}
+                        >
+                          <i className="fa-solid fa-trash-can"></i>
+                        </button>
+                      )}
+                    </div>
+
+                    <input
+                      type="file"
+                      ref={doc.inputRef}
+                      onChange={(e) => handleDocumentChange(e, doc)}
+                      accept="image/jpeg,image/png,image/gif,image/webp"
+                      className="hidden"
+                    />
+
+                    {preview ? (
+                      <div className="flex items-center gap-2.5">
+                        <img
+                          src={preview}
+                          alt={doc.title}
+                          className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-[11px] font-medium text-slate-700 truncate">
+                            {file?.name || `${doc.title} attached`}
+                          </p>
+                          {file && (
+                            <p className="text-[10px] text-slate-400">
+                              {(file.size / 1024).toFixed(1)} KB
+                            </p>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => doc.inputRef.current?.click()}
+                            className="mt-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-500"
+                          >
+                            Replace image
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => doc.inputRef.current?.click()}
+                        className="w-full py-2.5 px-3 border border-dashed border-slate-300 hover:border-indigo-400 hover:bg-indigo-50/40 rounded-lg text-slate-500 hover:text-indigo-600 font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <i className="fa-solid fa-arrow-up-from-bracket"></i>
+                        Upload {doc.title} Image
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { validateTextRange } from '../../utils/validation';
 
 export default function ApplyLeaveModal({
   isOpen,
@@ -25,10 +26,13 @@ export default function ApplyLeaveModal({
   // Automatically calculate days whenever start_date or end_date changes
   useEffect(() => {
     if (leaveForm.start_date && leaveForm.end_date) {
-      const start = new Date(leaveForm.start_date);
-      const end = new Date(leaveForm.end_date);
+      const start = new Date(`${leaveForm.start_date}T00:00:00`);
+      const end = new Date(`${leaveForm.end_date}T00:00:00`);
 
-      if (end < start) {
+      if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
+        setErrorMsg('Please enter valid start and end dates.');
+        setLeaveForm(prev => ({ ...prev, days: 0 }));
+      } else if (end < start) {
         setErrorMsg('End date cannot be earlier than start date.');
         setLeaveForm(prev => ({ ...prev, days: 0 }));
       } else {
@@ -51,24 +55,43 @@ export default function ApplyLeaveModal({
 
   if (!isOpen) return null;
 
+  const maxLeaveDate = (() => {
+    const d = new Date();
+    d.setFullYear(d.getFullYear() + 2);
+    return d.toISOString().split('T')[0];
+  })();
+
   const handleSubmit = (e) => {
     e.preventDefault();
 
-    if (!leaveForm.start_date || !leaveForm.end_date || !leaveForm.reason.trim()) {
-      setErrorMsg('Please complete all fields before submitting.');
+    if (!leaveForm.start_date || !leaveForm.end_date) {
+      setErrorMsg('Please select both start and end dates.');
       setShake(true);
       setTimeout(() => setShake(false), 500);
       return;
     }
 
-    if (leaveForm.reason.trim().length < 5 || leaveForm.reason.trim().length > 1000) {
-      setErrorMsg('Reason must be between 5 and 1000 characters.');
+    const reasonErr = validateTextRange(leaveForm.reason, 'Reason', 5, 1000);
+    if (reasonErr) {
+      setErrorMsg(reasonErr);
       setShake(true);
       setTimeout(() => setShake(false), 500);
       return;
     }
 
-    if (new Date(leaveForm.end_date) < new Date(leaveForm.start_date)) {
+    const start = new Date(`${leaveForm.start_date}T00:00:00`);
+    const end = new Date(`${leaveForm.end_date}T00:00:00`);
+    const minDate = new Date('1950-01-01T00:00:00');
+    const maxDate = new Date(`${maxLeaveDate}T00:00:00`);
+
+    if (start < minDate || start > maxDate || end < minDate || end > maxDate) {
+      setErrorMsg(`Leave dates must be between 1950-01-01 and ${maxLeaveDate}.`);
+      setShake(true);
+      setTimeout(() => setShake(false), 500);
+      return;
+    }
+
+    if (end < start) {
       setErrorMsg('End date cannot be earlier than start date.');
       setShake(true);
       setTimeout(() => setShake(false), 500);
@@ -143,6 +166,8 @@ export default function ApplyLeaveModal({
               <input
                 type="date"
                 required
+                min="1950-01-01"
+                max={maxLeaveDate}
                 value={leaveForm.start_date}
                 onChange={e => setLeaveForm({ ...leaveForm, start_date: e.target.value })}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"
@@ -153,6 +178,8 @@ export default function ApplyLeaveModal({
               <input
                 type="date"
                 required
+                min={leaveForm.start_date || '1950-01-01'}
+                max={maxLeaveDate}
                 value={leaveForm.end_date}
                 onChange={e => setLeaveForm({ ...leaveForm, end_date: e.target.value })}
                 className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500"

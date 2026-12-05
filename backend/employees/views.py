@@ -169,6 +169,16 @@ class EmployeeViewSet(viewsets.ModelViewSet):
     def _validate_avatar_file(cls, file_obj):
         return cls._validate_image_file(file_obj)
 
+    @staticmethod
+    def _save_media_file(request, folder, filename, file_obj):
+        """Save an uploaded media file via Django's default storage and return its public URL."""
+        rel_path = f"{folder.strip('/')}/{filename}"
+        saved_path = default_storage.save(rel_path, file_obj)
+        file_url = default_storage.url(saved_path)
+        if not file_url.startswith(('http://', 'https://')):
+            file_url = request.build_absolute_uri(file_url)
+        return file_url
+
     @action(detail=False, methods=['post'], parser_classes=[MultiPartParser, FormParser])
     def upload_avatar(self, request):
         if not (request.user.role == 'hr' or request.user.is_hr_admin):
@@ -182,14 +192,8 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         if err:
             return Response({'error': err}, status=status.HTTP_400_BAD_REQUEST)
 
-        avatar_dir = os.path.join(settings.MEDIA_ROOT, 'avatars')
-        os.makedirs(avatar_dir, exist_ok=True)
-
         filename = f"avatar_{int(time.time() * 1000)}{ext}"
-        rel_path = os.path.join('avatars', filename)
-        saved_path = default_storage.save(rel_path, file_obj)
-
-        avatar_url = request.build_absolute_uri(f"{settings.MEDIA_URL}{saved_path.replace(os.sep, '/')}")
+        avatar_url = self._save_media_file(request, 'avatars', filename, file_obj)
         return Response({'avatar_url': avatar_url}, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'], parser_classes=[MultiPartParser, FormParser])
@@ -206,14 +210,8 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         if err:
             return Response({'error': err}, status=status.HTTP_400_BAD_REQUEST)
 
-        avatar_dir = os.path.join(settings.MEDIA_ROOT, 'avatars')
-        os.makedirs(avatar_dir, exist_ok=True)
-
         filename = f"emp_{employee.id}_{int(time.time())}{ext}"
-        rel_path = os.path.join('avatars', filename)
-        saved_path = default_storage.save(rel_path, file_obj)
-
-        avatar_url = request.build_absolute_uri(f"{settings.MEDIA_URL}{saved_path.replace(os.sep, '/')}")
+        avatar_url = self._save_media_file(request, 'avatars', filename, file_obj)
         employee.avatar = avatar_url
         employee.save(update_fields=['avatar'])
 
@@ -236,14 +234,8 @@ class EmployeeViewSet(viewsets.ModelViewSet):
         if err:
             return Response({'error': err}, status=status.HTTP_400_BAD_REQUEST)
 
-        doc_dir = os.path.join(settings.MEDIA_ROOT, 'documents', doc_type)
-        os.makedirs(doc_dir, exist_ok=True)
-
         filename = f"{doc_type}_{int(time.time() * 1000)}_{uuid.uuid4().hex[:8]}{ext}"
-        rel_path = os.path.join('documents', doc_type, filename)
-        saved_path = default_storage.save(rel_path, file_obj)
-
-        doc_url = request.build_absolute_uri(f"{settings.MEDIA_URL}{saved_path.replace(os.sep, '/')}")
+        doc_url = self._save_media_file(request, f"documents/{doc_type}", filename, file_obj)
         return Response({'url': doc_url, 'doc_type': doc_type}, status=status.HTTP_200_OK)
 
 

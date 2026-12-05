@@ -14,6 +14,9 @@ VALID_PAYROLL_STATUSES = ('Pending Approval', 'Approved', 'Paid', 'Rejected')
 VALID_ADVANCE_STATUSES = ('Pending', 'Approved', 'Rejected')
 
 
+MAX_MONEY_AMOUNT = Decimal('9999999999.99')
+
+
 def _validate_non_negative_money_dict(value, field_label):
     if value is None:
         return {}
@@ -28,6 +31,8 @@ def _validate_non_negative_money_dict(value, field_label):
             raise serializers.ValidationError(f"{field_label} entry '{k}' must be a valid number.")
         if dec < 0:
             raise serializers.ValidationError(f"{field_label} entry '{k}' cannot be negative.")
+        if dec > MAX_MONEY_AMOUNT:
+            raise serializers.ValidationError(f"{field_label} entry '{k}' exceeds the maximum allowed limit.")
     return value
 
 
@@ -93,8 +98,11 @@ class PayrollEntrySerializer(serializers.ModelSerializer):
     def _validate_non_negative_decimal(self, value, label):
         if value is None:
             return value
-        if Decimal(str(value)) < 0:
+        dec = Decimal(str(value))
+        if dec < 0:
             raise serializers.ValidationError(f"{label} cannot be negative.")
+        if dec > MAX_MONEY_AMOUNT:
+            raise serializers.ValidationError(f"{label} exceeds the maximum allowed limit.")
         return value
 
     def validate_base_salary(self, value):

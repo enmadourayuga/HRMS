@@ -621,7 +621,9 @@ export default function ProfilePage({
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">Phone Number</label>
                 <input
-                  type="text"
+                  type="tel"
+                  required
+                  maxLength={25}
                   value={contactForm.phone}
                   onChange={e => setContactForm({ ...contactForm, phone: e.target.value })}
                   placeholder="+91 98765 43210"
@@ -633,6 +635,9 @@ export default function ProfilePage({
                 <label className="block font-semibold text-slate-700 mb-1">Work Location / City</label>
                 <input
                   type="text"
+                  required
+                  minLength={2}
+                  maxLength={100}
                   value={contactForm.location}
                   onChange={e => setContactForm({ ...contactForm, location: e.target.value })}
                   placeholder="e.g. Bengaluru (HQ) or Remote"

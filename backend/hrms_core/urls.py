@@ -18,11 +18,18 @@ from django.contrib import admin
 from django.urls import path, include, re_path
 from django.conf import settings
 from django.views.static import serve
+from rest_framework.routers import DefaultRouter
+from employees.views import DepartmentViewSet, JobTitleViewSet
+
+org_router = DefaultRouter()
+org_router.register(r'departments', DepartmentViewSet, basename='departments')
+org_router.register(r'job-titles', JobTitleViewSet, basename='job-titles')
 
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/auth/', include('authentication.urls')),
     path('api/employees/', include('employees.urls')),
+    path('api/', include(org_router.urls)),
     path('api/attendance/', include('attendance.urls')),
     path('api/leaves/', include('leaves.urls')),
     path('api/payroll/', include('payroll.urls')),

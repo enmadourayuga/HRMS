@@ -37,6 +37,7 @@ export default function EmployeesPage({
           <i className="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
           <input
             type="text"
+            maxLength={100}
             value={searchQuery}
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Search by name, role, email..."
@@ -118,6 +119,12 @@ export default function EmployeesPage({
                   <i className="fa-solid fa-location-dot text-slate-400 w-4"></i>
                   <span>{emp.location || 'Remote'}</span>
                 </div>
+                {emp.manager && (
+                  <div className="flex items-center gap-2">
+                    <i className="fa-solid fa-user-tie text-slate-400 w-4"></i>
+                    <span>Reports to <span className="font-semibold text-slate-700">{emp.manager}</span></span>
+                  </div>
+                )}
               </div>
             </div>
 

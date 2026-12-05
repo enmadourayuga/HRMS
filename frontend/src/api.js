@@ -81,6 +81,10 @@ export async function apiRequest(endpoint, options = {}, isRetry = false) {
       throw err;
     }
 
+    if (res.status === 204) {
+      return null;
+    }
+
     return await res.json();
   } catch (err) {
     console.error(`API Error on ${endpoint}:`, err);
@@ -117,6 +121,15 @@ export const API = {
     const formData = new FormData();
     formData.append('avatar', file);
     return apiRequest('/employees/upload_avatar/', {
+      method: 'POST',
+      body: formData
+    });
+  },
+  uploadEmployeeDocument: async (file, docType) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('doc_type', docType);
+    return apiRequest('/employees/upload_document/', {
       method: 'POST',
       body: formData
     });
@@ -169,5 +182,28 @@ export const API = {
   createAnnouncement: (ann) => apiRequest('/announcements/', {
     method: 'POST',
     body: JSON.stringify(ann)
+  }),
+  getDepartments: () => apiRequest('/departments/'),
+  createDepartment: (dept) => apiRequest('/departments/', {
+    method: 'POST',
+    body: JSON.stringify(dept)
+  }),
+  updateDepartment: (id, dept) => apiRequest(`/departments/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(dept)
+  }),
+  deleteDepartment: (id) => apiRequest(`/departments/${id}/`, {
+    method: 'DELETE'
+  }),
+  createJobTitle: (data) => apiRequest('/job-titles/', {
+    method: 'POST',
+    body: JSON.stringify(data)
+  }),
+  updateJobTitle: (id, data) => apiRequest(`/job-titles/${id}/`, {
+    method: 'PATCH',
+    body: JSON.stringify(data)
+  }),
+  deleteJobTitle: (id) => apiRequest(`/job-titles/${id}/`, {
+    method: 'DELETE'
   }),
 };

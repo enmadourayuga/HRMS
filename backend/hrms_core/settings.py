@@ -192,10 +192,43 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+
+STORAGES = {
+    'default': {
+        'BACKEND': 'django.core.files.storage.FileSystemStorage',
+    },
+    'staticfiles': {
+        'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage',
+    },
+}
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
+
+R2_BUCKET_NAME = os.getenv('R2_BUCKET_NAME', '').strip()
+R2_ENDPOINT_URL = os.getenv('R2_ENDPOINT_URL', '').strip()
+R2_ACCESS_KEY_ID = os.getenv('R2_ACCESS_KEY_ID', '').strip()
+R2_SECRET_ACCESS_KEY = os.getenv('R2_SECRET_ACCESS_KEY', '').strip()
+R2_PUBLIC_URL = os.getenv('R2_PUBLIC_URL', '').strip().rstrip('/')
+
+if R2_BUCKET_NAME and R2_ENDPOINT_URL and R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY:
+    r2_options = {
+        'access_key': R2_ACCESS_KEY_ID,
+        'secret_key': R2_SECRET_ACCESS_KEY,
+        'bucket_name': R2_BUCKET_NAME,
+        'endpoint_url': R2_ENDPOINT_URL,
+        'region_name': 'auto',
+        'signature_version': 's3v4',
+        'default_acl': None,
+        'querystring_auth': False,
+        'file_overwrite': False,
+    }
+    if R2_PUBLIC_URL:
+        r2_options['custom_domain'] = R2_PUBLIC_URL.replace('https://', '').replace('http://', '')
+    STORAGES['default'] = {
+        'BACKEND': 'storages.backends.s3.S3Storage',
+        'OPTIONS': r2_options,
+    }
 
 # Email configuration
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
